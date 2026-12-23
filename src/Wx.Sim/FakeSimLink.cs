@@ -8,12 +8,14 @@ namespace Wx.Sim;
 /// An in-memory stand-in for tests and replay. It stores strings and hands them back, and
 /// raises the documented exceptions. It says nothing about how P3D really behaves.
 /// </summary>
-public sealed class FakeSimLink(AircraftState aircraft) : ISimLink
+/// <param name="ambient">Fills in the weather wherever the aircraft is moved to.</param>
+public sealed class FakeSimLink(AircraftState aircraft, Func<AircraftState, AircraftState>? ambient = null) : ISimLink
 {
     private readonly Channel<SimMessage> messages = Channel.CreateUnbounded<SimMessage>();
     private readonly Dictionary<string, (double AltitudeM, string? Observation)> stations = [];
     private readonly List<SimCommand> sent = [];
     private readonly Lock gate = new();
+    private AircraftState current = aircraft;
 
     public ChannelReader<SimMessage> Messages => messages.Reader;
 
@@ -35,7 +37,7 @@ public sealed class FakeSimLink(AircraftState aircraft) : ISimLink
             if (sent.Count == 0)
             {
                 Post(new SimOpened("FakeSim", new Version(0, 0, 0, 0)));
-                Post(aircraft);
+                Post(current);
             }
 
             sent.Add(command);
@@ -88,6 +90,14 @@ public sealed class FakeSimLink(AircraftState aircraft) : ISimLink
                 break;
             case SimCommand.RequestInterpolated c:
                 Reply(c.RequestId, stations.Keys.FirstOrDefault(""));
+                break;
+            case SimCommand.MoveAircraft c:
+                current = current with { LatitudeDeg = c.LatitudeDeg, LongitudeDeg = c.LongitudeDeg, AltitudeM = c.AltitudeM, OnGround = c.OnGround, ParkingBrakeSet = false };
+                Post(ambient is null ? current : ambient(current));
+                break;
+            case SimCommand.ToggleParkingBrake:
+                current = current with { ParkingBrakeSet = !current.ParkingBrakeSet };
+                Post(current);
                 break;
             case SimCommand.SubscribeFrames:
                 Post(new FrameRendered(Stopwatch.GetTimestamp()));

@@ -107,9 +107,9 @@ public sealed class DownloadTests : IDisposable
     [Trait("Category", "Live")]
     public async Task LiveMetarsParse()
     {
-        using var http = MetarSource.CreateHttpClient();
+        using var http = RetryingHttp.CreateClient();
         var options = new SourceOptions { CacheDirectory = directory };
-        var download = await new MetarSource(new CachedDownloader(http, directory, TimeProvider.System, Random.Shared), options).GetAsync();
+        var download = await new MetarSource(new CachedDownloader(new RetryingHttp(http, TimeProvider.System, Random.Shared), directory, TimeProvider.System), options).GetAsync();
 
         Assert.Null(download.Error);
         Assert.InRange(download.Value.Problems.Count, 0, download.Value.RowCount / 100);
@@ -119,7 +119,7 @@ public sealed class DownloadTests : IDisposable
     private Task<Download<string>> GetAsync() => Downloader().GetAsync(Url, Interval, bytes =>
         System.Text.Encoding.UTF8.GetString(bytes) is var text && text == "bad" ? throw new FormatException("unusable") : text);
 
-    private CachedDownloader Downloader() => new(new HttpClient(new Handler(this)), directory, clock, new Random(1));
+    private CachedDownloader Downloader() => new(new RetryingHttp(new HttpClient(new Handler(this)), clock, new Random(1)), directory, clock);
 
     private void Reply(string content, HttpStatusCode status = HttpStatusCode.OK) => replies.Enqueue(_ =>
     {

@@ -17,12 +17,8 @@ public sealed class SourceUnavailableException(string message, Exception? inner 
 /// Downloads files politely: conditional requests, a minimum interval, backoff with jitter,
 /// and a disk copy that outlives restarts and outages. Not safe for two callers of one file at once.
 /// </summary>
-public sealed class CachedDownloader(HttpClient http, string cacheDirectory, TimeProvider clock, Random random)
+public sealed class CachedDownloader(RetryingHttp http, string cacheDirectory, TimeProvider clock)
 {
-    private const int Attempts = 4;
-    private static readonly TimeSpan FirstRetryDelay = TimeSpan.FromSeconds(2);
-    private static readonly TimeSpan LongestRetryDelay = TimeSpan.FromMinutes(1);
-
     /// <param name="parse">Turns the bytes into data. If it throws <see cref="FormatException"/> or
     /// <see cref="InvalidDataException"/>, the download is discarded and the previous copy kept.</param>
     /// <exception cref="SourceUnavailableException">There is neither a good download nor a cached copy.</exception>
@@ -37,7 +33,7 @@ public sealed class CachedDownloader(HttpClient http, string cacheDirectory, Tim
 
         try
         {
-            using var response = await SendAsync(url, cached?.Entry, cancellation).ConfigureAwait(false);
+            using var response = await http.SendAsync(() => CreateRequest(url, cached?.Entry), cancellation).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.NotModified && cached is { } current)
             {
                 var entry = current.Entry with { CheckedUtc = clock.GetUtcNow() };
@@ -57,7 +53,7 @@ public sealed class CachedDownloader(HttpClient http, string cacheDirectory, Tim
             WriteAtomically(EntryPath(dataPath), JsonSerializer.SerializeToUtf8Bytes(newEntry));
             return new Download<T>(value, newEntry, null);
         }
-        catch (Exception exception) when (IsSourceFailure(exception, cancellation))
+        catch (Exception exception) when (RetryingHttp.IsSourceFailure(exception, cancellation))
         {
             return cached is { } old
                 ? new Download<T>(old.Value, old.Entry, exception.Message)
@@ -66,10 +62,6 @@ public sealed class CachedDownloader(HttpClient http, string cacheDirectory, Tim
     }
 
     private static string EntryPath(string dataPath) => dataPath + ".json";
-
-    private static bool IsSourceFailure(Exception exception, CancellationToken cancellation) =>
-        exception is HttpRequestException or FormatException or InvalidDataException or IOException
-        || (exception is OperationCanceledException && !cancellation.IsCancellationRequested);
 
     private static (T Value, CacheEntry Entry)? ReadCache<T>(string dataPath, Func<byte[], T> parse)
     {
@@ -92,47 +84,15 @@ public sealed class CachedDownloader(HttpClient http, string cacheDirectory, Tim
         File.Move(path + ".tmp", path, overwrite: true);
     }
 
-    private async Task<HttpResponseMessage> SendAsync(Uri url, CacheEntry? entry, CancellationToken cancellation)
+    private static HttpRequestMessage CreateRequest(Uri url, CacheEntry? entry)
     {
-        for (var attempt = 1; ; attempt++)
+        var request = new HttpRequestMessage(HttpMethod.Get, url);
+        if (entry?.ETag is { } etag)
         {
-            TimeSpan? serverDelay = null;
-            try
-            {
-                using var request = new HttpRequestMessage(HttpMethod.Get, url);
-                if (entry?.ETag is { } etag)
-                {
-                    request.Headers.IfNoneMatch.Add(EntityTagHeaderValue.Parse(etag));
-                }
-
-                request.Headers.IfModifiedSince = entry?.ModifiedUtc;
-                var response = await http.SendAsync(request, cancellation).ConfigureAwait(false);
-                if (attempt == Attempts || !IsTransient(response.StatusCode))
-                {
-                    return response;
-                }
-
-                serverDelay = response.Headers.RetryAfter?.Delta;
-                response.Dispose();
-            }
-            catch (Exception exception) when (attempt < Attempts && !cancellation.IsCancellationRequested
-                && exception is HttpRequestException or OperationCanceledException)
-            {
-                cancellation.ThrowIfCancellationRequested();
-            }
-
-            // Between half and all of 2, 4, 8 s, so that many clients do not retry in step.
-            var backoff = FirstRetryDelay * Math.Pow(2, attempt - 1) * (0.5 + (random.NextDouble() / 2));
-            var delay = serverDelay > backoff ? serverDelay.Value : backoff;
-            if (delay > LongestRetryDelay)
-            {
-                throw new HttpRequestException($"The server asked us to wait {delay.TotalSeconds:F0} s.");
-            }
-
-            await Task.Delay(delay, clock, cancellation).ConfigureAwait(false);
+            request.Headers.IfNoneMatch.Add(EntityTagHeaderValue.Parse(etag));
         }
-    }
 
-    private static bool IsTransient(HttpStatusCode status) =>
-        status is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests || (int)status >= 500;
+        request.Headers.IfModifiedSince = entry?.ModifiedUtc;
+        return request;
+    }
 }

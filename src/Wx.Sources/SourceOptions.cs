@@ -17,9 +17,25 @@ public sealed record SourceOptions
     /// <summary>A file with fewer reports than this is treated as damaged. A normal one has about 5,000.</summary>
     public int MinimumMetarCount { get; init; } = 1000;
 
+    /// <summary>Servers that hold the GFS files in NOAA's folder layout, in order of preference.</summary>
+    public IReadOnlyList<GfsServer> GfsServers { get; init; } =
+    [
+        new(new Uri("https://noaa-gfs-bdp-pds.s3.amazonaws.com/")),
+
+        // NOMADS asks scripts to go slowly, so make few, larger requests with a pause between them.
+        new(new Uri("https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/"), Parallel: 1, PauseSeconds: 10, LargestGapBytes: 1_000_000),
+    ];
+
+    /// <summary>Pressure levels to download, in hectopascals.</summary>
+    public IReadOnlyList<int> GfsLevelsHpa { get; init; } =
+        [1000, 975, 950, 925, 900, 850, 800, 750, 700, 650, 600, 550, 500, 450, 400, 350, 300, 250, 200, 150, 100];
+
     public string CacheDirectory { get; init; } = Path.Combine(DefaultDirectory, "cache");
 
     /// <summary>Reads config.json if there is one, else uses the defaults.</summary>
     public static SourceOptions Load(string path) =>
         File.Exists(path) ? JsonSerializer.Deserialize<SourceOptions>(File.ReadAllText(path)) ?? new SourceOptions() : new SourceOptions();
 }
+
+/// <param name="LargestGapBytes">Records this close together are fetched in one request, along with what lies between.</param>
+public sealed record GfsServer(Uri BaseUrl, int Parallel = 6, double PauseSeconds = 0, int LargestGapBytes = 0);

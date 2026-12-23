@@ -43,12 +43,37 @@ public class ProbeTests
         Assert.Contains("5 of 5 airports match", report, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(8, false)]
+    public async Task AloftProbeJudgesTheWindAndPutsTheAircraftBack(double errorKt, bool matches)
+    {
+        var profile = new AtmosphereProfile(
+            [.. Enumerable.Range(0, 21).Select(i => new AirLevel(100 + (i * 800), new WindVector(i * 3, 5), 290 - (i * 3), 280 - (i * 3)))], new WindVector(3, 0), 101_000);
+        var airports = AloftProbe.ChooseNearest(MetarTests.Captured(), GeoPoint.FromDegrees(Aircraft.LatitudeDeg, Aircraft.LongitudeDeg), 20);
+        var result = !matches;
+        var (link, report) = await RunAsync(
+            async (session, report) => result = await new AloftProbe(session, report, TimeSpan.FromMilliseconds(5), airports, _ => profile, lift: true).RunAsync(),
+            state => profile.At(state.AltitudeM).Wind is var wind
+                ? state with { AmbientWindMps = wind.SpeedMps + (errorKt * Units.MpsPerKnot), AmbientWindFromRad = wind.FromRad }
+                : state);
+
+        Assert.True(result == matches, report);
+        Assert.DoesNotContain(": DIFFERENT", report, StringComparison.Ordinal);
+        Assert.Contains("35000 ft", report, StringComparison.Ordinal);
+        Assert.True(link.Sent[^3] is SimCommand.MoveAircraft { OnGround: true } back && back.AltitudeM == Aircraft.AltitudeM);
+        Assert.Equal(new SimCommand.FreezeAircraft(false), link.Sent[^2]);
+        Assert.IsType<SimCommand.ToggleParkingBrake>(link.Sent[^1]);
+        Assert.Contains("aircraft is back where it was", report, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void NativeMessageMatchesTheBridgeLayout() => Assert.Equal(64, Unsafe.SizeOf<NativeMessage>());
 
-    private static async Task<(FakeSimLink Link, string Report)> RunAsync(Func<ProbeSession, ProbeReport, Task> probe)
+    private static async Task<(FakeSimLink Link, string Report)> RunAsync(
+        Func<ProbeSession, ProbeReport, Task> probe, Func<AircraftState, AircraftState>? ambient = null)
     {
-        await using var link = new FakeSimLink(Aircraft);
+        await using var link = new FakeSimLink(Aircraft, ambient);
         var session = new ProbeSession(link, TimeSpan.FromMilliseconds(20));
         var report = new ProbeReport(TextWriter.Null);
         _ = session.PumpAsync();

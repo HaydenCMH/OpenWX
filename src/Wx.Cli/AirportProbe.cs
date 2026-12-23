@@ -67,7 +67,7 @@ internal sealed class AirportProbe(ProbeSession session, ProbeReport report, Tim
         return matches == sent.Count;
     }
 
-    private static IEnumerable<string> Compare(string sent, string read)
+    public static IEnumerable<string> Compare(string sent, string read)
     {
         // The sim replaces cloud turbulence "none" with a random light or moderate (docs/sim-findings.md).
         var decoded = ObservationDecoder.Decode(read);

@@ -42,6 +42,10 @@ WXAPI WxGetLastPacketId(void* handle, uint32_t* packetId);
 
 WXAPI WxDefineDouble(void* handle, uint32_t definitionId, const char* variable, const char* unit);
 WXAPI WxRequestUserDataEverySecond(void* handle, uint32_t requestId, uint32_t definitionId);
+WXAPI WxDefineInitialPosition(void* handle, uint32_t definitionId);
+WXAPI WxSetInitialPosition(void* handle, uint32_t definitionId, double latDeg, double lonDeg, double altitudeFt, double headingTrueDeg, uint32_t onGround);
+WXAPI WxMapEvent(void* handle, uint32_t eventId, const char* eventName);
+WXAPI WxSendUserEvent(void* handle, uint32_t eventId, uint32_t data);
 WXAPI WxSubscribeSystemEvent(void* handle, uint32_t eventId, const char* eventName);
 
 WXAPI WxShowText(void* handle, float seconds, const char* text);

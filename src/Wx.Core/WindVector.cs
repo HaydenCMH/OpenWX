@@ -22,4 +22,7 @@ public readonly record struct WindVector(double UMps, double VMps)
 
     public static WindVector FromDirection(double fromRad, double speedMps) =>
         new(-speedMps * Math.Sin(fromRad), -speedMps * Math.Cos(fromRad));
+
+    public static WindVector Lerp(WindVector a, WindVector b, double weight) =>
+        new(double.Lerp(a.UMps, b.UMps, weight), double.Lerp(a.VMps, b.VMps, weight));
 }
