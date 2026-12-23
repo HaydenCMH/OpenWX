@@ -31,9 +31,9 @@ from `wxctl probe`. "Read back" means the string from `WeatherRequestObservation
 ## Changes over time
 
 - **Wind, temperature and pressure step.** From `27015KT 15/05 A2980` to `09030KT 05/00 A3010`, ambient values had fully changed at the first sample, 1 s later. Our smoothing must do all the work.
-- **Cloud merging (`Seconds` above 0) does not work as documented.** Stations never take the new cloud, while the interpolated weather reports it within 3 s. `CLR` to `8ST040` with 10 s: at 3, 8 and 14 s the station read `CLR` and the interpolated weather `8ST047`. `3CU040` to `8ST040` behaved the same. With 5 s, window captures over 20 s showed no redraw at all.
+- **Cloud merging (`Seconds` above 0) works with legacy clouds only.** See the two cloud sections. In both modes the station goes on reading back its old cloud (`CLR` or `3CU040`) while the interpolated weather already gives the new one, so do not use station read-back to check a merge.
 
-## Clouds
+## Volumetric clouds
 
 Seen in window captures (about 20:30-20:45Z), nine stations 10 NM apart, aircraft at the middle one.
 `Prepar3D.cfg` had `CloudQuality=4` and `EnhancedAtmospherics=1` when read before and after them, so these are volumetric clouds.
@@ -45,6 +45,7 @@ Seen in window captures (about 20:30-20:45Z), nine stations 10 NM apart, aircraf
   - `CLR` then `8ST040`: sky stays clear, ground stays sunny. Then `CLR`: the overcast's shadow appears under a clear sky. Then `3CU040` after `8ST080`: the overcast is drawn, not the cumulus.
   - Sending the same strings again changes nothing. Nor does a wind-only change (`27010KT` to `27011KT`).
   - Changing the cloud base by 100 ft redraws, and shows the state before it, which looks right.
+- A merge (5 s, watched for 20 s; 15 s, watched for 20 s) causes no redraw at all.
 - **Workaround, confirmed:** send a near-copy, wait, then send the real sky. `8ST040` then `8ST041` works with gaps of 0.2, 0.5, 1 and 3 s, but not in the same burst. For a clear sky, `1CI390` then `CLR` works with 0.2, 0.5 and 1 s.
   - Side effect: the first send draws the state before it, so an unrelated sky can flash up for the length of the gap. Two redraws also cost more: longest frame 83-90 ms.
   - `probe clouds` uses this now. Captures every second showed the expected sky within 1-2 s of each change, and no visible change for a repeat, a wind-only update or a 15 s merge.
@@ -52,6 +53,24 @@ Seen in window captures (about 20:30-20:45Z), nine stations 10 NM apart, aircraf
 - Frame gaps, at a steady 22 ms median: longest 24 ms at baseline; 64-71 ms for most updates of nine stations without a merge, even with identical strings or only a wind change.
 - What the user saw in `probe clouds` at 20:23Z, labelled legacy but probably volumetric, as the saved setting was 4 before and after: clear, instant solid overcast, instant clear, no flicker, no fade, clear at the end. That version sent each change once, so which step each picture belonged to is uncertain.
 
-## Still open for M0
+## Legacy clouds
 
-- All of "Clouds" with legacy clouds, including whether the picture is also one change behind.
+`CloudQuality=0`, `EnhancedAtmospherics=1`, 20:41-20:44Z. Same place, station grid and capture method, one capture a second.
+
+- **Every change draws at once, and the right one.** `CLR`, `8ST040`, `3CU040` and back were each correct in the first capture, 0.8 s after a single send. No near-copy is needed.
+- **Merging fades properly.** `CLR` to `8ST040` with 10 s: the ground shadow came at once, cloud began to show after about 5 s and was complete by about 13 s. Longest frame in a 15 s merge: 25 ms, the same as no change.
+- **Stations keep different skies.** With `8ST080` 10 NM ahead and `CLR` overhead, a thin line of cloud stood on the horizon ahead. The other way round, cloud overhead thinned out to clear sky ahead. Judged from stills on one heading.
+- `8ST` is not solid: gaps of blue remain. `CLR` still shows faint cirrus streaks that never change; cause unknown, possibly the sky texture.
+- Unmerged updates of nine stations: longest frame 59-61 ms, again even with identical strings or only a wind change.
+
+## What M0 settled
+
+| Question | Answer |
+|---|---|
+| Does a station set and read back? | Yes |
+| Negative temperatures | Minus |
+| Winds aloft | Both forms survive. Use `&A` with `&A` temperature layers: no invented turbulence |
+| `Q***` stations | Work |
+| Several stations, legacy clouds | Each keeps its own sky: `StationGrid` confirmed |
+| Several stations, volumetric clouds | One sky, following the aircraft: `SingleField` confirmed. Send each cloud change twice |
+| Visible redraw or stutter | One frame of about 60 ms per unmerged update (85-90 ms for a double send). Legacy merges cost nothing. The user saw no flicker on repeats |

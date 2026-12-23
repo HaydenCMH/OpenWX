@@ -2,7 +2,7 @@
 
 Visual checks that need a person at the sim. Record results in sim-findings.md.
 
-## M0-1: clouds with several stations — volumetric done; legacy waiting on the user to turn the Volumetric Clouds slider off
+## M0-1: clouds with several stations — done 2026-12-23, see sim-findings.md
 
 Run twice, once per cloud setting, on the same flight.
 
