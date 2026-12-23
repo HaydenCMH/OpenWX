@@ -63,6 +63,40 @@ from `wxctl probe`. "Read back" means the string from `WeatherRequestObservation
 - **After a jump in height, wind speed and temperature lag.** Direction was right at the first sample, 1 s later. Speed and temperature held an in-between value, usually for 2-3 s but in some cases for more than 6 s: at 24,000 ft, coming from 30,000, 127 kt was still shown after 6 s where 116 was right. Not measured in a normal climb.
 - Moving the aircraft by `Initial Position` released its parking brake, and it rolled about 270 m before this was noticed. The brake was not read before the first lift; it had not moved for an hour, so it was presumably on. The probe now restores the brake and checks the position.
 
+## How stations blend
+
+From interpolated-weather requests, 22:10-22:25Z, `CloudQuality=4`. Two stations 100 km apart over the Gulf of Mexico (`09010KT 10/05 A2950` and `09050KT 30/05 A3050`), then one station in Montana, then the background alone.
+
+- **Stations are weighted by the inverse square of distance**, with no steps between them. A quarter of the way along, the sim gave 13 kt and 1002 hPa; the formula gives 14 kt and 1002.3.
+- **`GLOB` is a background.** It counts for wind a little, like one more station 280 km away (9.5% at 100 km from the nearest station). When no station is within about 100 km the weather is `GLOB` alone, and that change is sudden.
+- **The sim's own airports count even if nobody has set them, and then hold the `GLOB` weather.** 37 km from our `09050KT` station towards the unset KBIL, the wind was already down to 17 kt. So with default `GLOB` weather, default weather leaks in between our stations.
+- `GLOB` altitudes are above sea level, and so are its cloud bases. An unset airport 1,088 m up shows `GLOB` weather for 1,088 m, not its surface weather.
+- Between layers, wind and temperature are linear with height. The surface wind reaches up to 304 m. Above the top layer the wind stays the same and the temperature falls about 6.5 C per km.
+- A built-in airport can be set without creating it (KCLL, KDRT, KLBB), and can never be un-set: `RemoveStation` raises an exception and leaves it. Setting an ID the sim does not know raises `WEATHER_INVALID_METAR` and does no harm.
+
+## What an update costs
+
+Longest frame after each action, `CloudQuality=4`, about 60 stations already set in the session, steady frames of 22-25 ms. Repeated two or more times unless marked (once).
+
+| Action in custom mode | Longest frame |
+|---|---|
+| Set an existing station with a merge of 1 or 15 s, clouds changed or not | 25 ms, so nothing |
+| Set an existing station without a merge | 470-510 ms |
+| Set `GLOB`, merged or not (once each) | 470-490 ms |
+| Create a station | 450 ms each |
+| Remove a station | 1,300 ms each |
+| Switch from global to custom mode (once) | 490 ms |
+
+| Action in global mode | Longest frame |
+|---|---|
+| Switch to it from custom mode (once) | 37 ms |
+| Set `GLOB`, merged or not, clouds changed or not | 22-55 ms |
+
+- **So: always merge, and never create or remove stations in flight.** Removing nine at once, in the first test, left the sim not responding for more than 45 s before it recovered.
+- In M0 nine unmerged updates together cost only 60-70 ms. The cost may grow with the number of stations set, or the session's age. Legacy clouds were not re-measured.
+- **A merged update changes the weather at once** (wind, temperature, pressure, visibility), although the station's own read-back stays old or gets no answer. Check with interpolated requests instead.
+- In global mode with volumetric clouds the sky is one distinct state behind, as in custom mode. Repeating the same string changes nothing, but any difference completes it, even in the wind only.
+
 ## Changes over time
 
 - **Wind, temperature and pressure step.** From `27015KT 15/05 A2980` to `09030KT 05/00 A3010`, ambient values had fully changed at the first sample, 1 s later. Our smoothing must do all the work.
