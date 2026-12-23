@@ -15,6 +15,9 @@ internal sealed class AloftProbe(
     private const double SpeedToleranceKt = 5;
     private const double DirectionToleranceDeg = 10;
 
+    // After a jump in height the sim's wind speed and temperature lag by 3 to more than 6 s (docs/sim-findings.md).
+    private const int LongestWaitSeconds = 20;
+
     // Below this a small error in U or V swings the direction widely, so it says little.
     private const double LeastSpeedForDirectionKt = 10;
 
@@ -46,7 +49,7 @@ internal sealed class AloftProbe(
         report.Line("altitude    sim           model         verdict");
         if (!lift)
         {
-            return Sample();
+            return await SampleAsync(LongestWaitSeconds);
         }
 
         var allMatch = true;
@@ -57,8 +60,7 @@ internal sealed class AloftProbe(
             {
                 await session.PostAsync(new SimCommand.MoveAircraft(
                     start.LatitudeDeg, start.LongitudeDeg, altitudeFt * Units.MetresPerFoot, start.HeadingTrueRad, OnGround: false));
-                await Task.Delay(second * 4);
-                allMatch &= Sample();
+                allMatch &= await SampleAsync(LongestWaitSeconds);
             }
         }
         finally
@@ -66,12 +68,28 @@ internal sealed class AloftProbe(
             await session.PostAsync(new SimCommand.MoveAircraft(
                 start.LatitudeDeg, start.LongitudeDeg, start.AltitudeM, start.HeadingTrueRad, OnGround: true));
             await session.PostAsync(new SimCommand.FreezeAircraft(false));
+
+            // Moving the aircraft releases its parking brake, and then it rolls away.
+            await Task.Delay(second * 2);
+            if (start.ParkingBrakeSet && !session.Aircraft.ParkingBrakeSet)
+            {
+                await session.PostAsync(new SimCommand.ToggleParkingBrake());
+            }
         }
 
-        await Task.Delay(second * 3);
+        await Task.Delay(second * 4);
+        return CheckPutBack(start, session.Aircraft) && allMatch;
+    }
+
+    private bool CheckPutBack(AircraftState start, AircraftState end)
+    {
+        var movedM = GeoPoint.FromDegrees(start.LatitudeDeg, start.LongitudeDeg).DistanceM(GeoPoint.FromDegrees(end.LatitudeDeg, end.LongitudeDeg));
+        var isBack = end.OnGround && movedM < 10 && Math.Abs(end.AltitudeM - start.AltitudeM) < 1
+            && end.ParkingBrakeSet == start.ParkingBrakeSet && end.GroundSpeedMps < start.GroundSpeedMps + 0.2;
         report.Line();
-        report.Line($"aircraft put back: {session.Aircraft.AltitudeM:F0} m, was {start.AltitudeM:F0} m, {(session.Aircraft.OnGround ? "on the ground" : "NOT on the ground")}");
-        return allMatch;
+        report.Line($"aircraft {(isBack ? "is back where it was" : "is NOT as it was, please check it")}: {movedM:F1} m away, {end.AltitudeM - start.AltitudeM:F1} m higher, "
+            + $"{(end.OnGround ? "on the ground" : "in the air")}, parking brake {(end.ParkingBrakeSet ? "on" : "off")} (was {(start.ParkingBrakeSet ? "on" : "off")}), {end.GroundSpeedMps:F1} m/s");
+        return isBack;
     }
 
     private async Task SetStationsAsync()
@@ -112,9 +130,28 @@ internal sealed class AloftProbe(
         }
     }
 
-    private bool Sample()
+    /// <summary>Waits for two matching readings in a row, a second apart, and reports the last reading either way.</summary>
+    private async Task<bool> SampleAsync(int longestWaitSeconds)
     {
-        var state = session.Aircraft;
+        var (matched, line) = (false, "");
+        for (var waited = 1; waited <= longestWaitSeconds; waited++)
+        {
+            await Task.Delay(second);
+            var before = matched;
+            (matched, line) = Judge(session.Aircraft);
+            if (before && matched)
+            {
+                report.Line($"{line} after {waited} s");
+                return true;
+            }
+        }
+
+        report.Line($"{line} after {longestWaitSeconds} s");
+        return false;
+    }
+
+    private (bool Matches, string Line) Judge(AircraftState state)
+    {
         var expected = model(GeoPoint.FromDegrees(state.LatitudeDeg, state.LongitudeDeg)).At(state.AltitudeM);
         var expectedKt = expected.Wind.SpeedMps / Units.MpsPerKnot;
         var actualKt = state.AmbientWindMps / Units.MpsPerKnot;
@@ -123,9 +160,8 @@ internal sealed class AloftProbe(
         var verdict = state.AltitudeM - state.GroundAltitudeM < StationWeather.BlendEndM ? "too low to compare, climb above 3,000 ft"
             : matches ? "MATCH"
             : $"DIFFERENT by {actualKt - expectedKt:F0} kt and {turnDeg:F0} degrees";
-        report.Line(string.Create(CultureInfo.InvariantCulture,
+        return (verdict == "MATCH", string.Create(CultureInfo.InvariantCulture,
             $"{state.AltitudeM / Units.MetresPerFoot,6:F0} ft   {Show(state.AmbientWindFromRad, actualKt, state.AmbientTemperatureK)}   {Show(expected.Wind.FromRad, expectedKt, expected.TemperatureK)}   {verdict}"));
-        return verdict == "MATCH";
     }
 
     private static string Show(double fromRad, double speedKt, double temperatureK) => string.Create(CultureInfo.InvariantCulture,

@@ -45,7 +45,10 @@ public abstract record SimCommand
     /// <summary>Holds the user's aircraft still in the air, or lets it go. For probes only.</summary>
     public sealed record FreezeAircraft(bool Frozen) : SimCommand;
 
-    /// <summary>Puts the user's aircraft somewhere, level and at zero airspeed. For probes only.</summary>
+    /// <summary>Sets the parking brake if it is off, and releases it if it is on. For probes only.</summary>
+    public sealed record ToggleParkingBrake : SimCommand;
+
+    /// <summary>Puts the user's aircraft somewhere, level and at zero airspeed. P3D releases the parking brake. For probes only.</summary>
     public sealed record MoveAircraft(double LatitudeDeg, double LongitudeDeg, double AltitudeM, double HeadingTrueRad, bool OnGround) : SimCommand;
 
     /// <summary>Prints a line at the top of the sim window.</summary>
@@ -90,4 +93,6 @@ public sealed record AircraftState(
     double AmbientTemperatureK,
     double SeaLevelPressurePa,
     double HeadingTrueRad = 0,
-    bool OnGround = true) : SimMessage;
+    bool OnGround = true,
+    double GroundSpeedMps = 0,
+    bool ParkingBrakeSet = true) : SimMessage;

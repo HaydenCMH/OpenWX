@@ -61,8 +61,10 @@ public class ProbeTests
         Assert.True(result == matches, report);
         Assert.DoesNotContain(": DIFFERENT", report, StringComparison.Ordinal);
         Assert.Contains("35000 ft", report, StringComparison.Ordinal);
-        Assert.True(link.Sent[^2] is SimCommand.MoveAircraft { OnGround: true } back && back.AltitudeM == Aircraft.AltitudeM);
-        Assert.Equal(new SimCommand.FreezeAircraft(false), link.Sent[^1]);
+        Assert.True(link.Sent[^3] is SimCommand.MoveAircraft { OnGround: true } back && back.AltitudeM == Aircraft.AltitudeM);
+        Assert.Equal(new SimCommand.FreezeAircraft(false), link.Sent[^2]);
+        Assert.IsType<SimCommand.ToggleParkingBrake>(link.Sent[^1]);
+        Assert.Contains("aircraft is back where it was", report, StringComparison.Ordinal);
     }
 
     [Fact]

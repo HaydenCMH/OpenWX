@@ -15,6 +15,7 @@ public sealed class FakeSimLink(AircraftState aircraft, Func<AircraftState, Airc
     private readonly Dictionary<string, (double AltitudeM, string? Observation)> stations = [];
     private readonly List<SimCommand> sent = [];
     private readonly Lock gate = new();
+    private AircraftState current = aircraft;
 
     public ChannelReader<SimMessage> Messages => messages.Reader;
 
@@ -36,7 +37,7 @@ public sealed class FakeSimLink(AircraftState aircraft, Func<AircraftState, Airc
             if (sent.Count == 0)
             {
                 Post(new SimOpened("FakeSim", new Version(0, 0, 0, 0)));
-                Post(aircraft);
+                Post(current);
             }
 
             sent.Add(command);
@@ -91,8 +92,12 @@ public sealed class FakeSimLink(AircraftState aircraft, Func<AircraftState, Airc
                 Reply(c.RequestId, stations.Keys.FirstOrDefault(""));
                 break;
             case SimCommand.MoveAircraft c:
-                var moved = aircraft with { LatitudeDeg = c.LatitudeDeg, LongitudeDeg = c.LongitudeDeg, AltitudeM = c.AltitudeM, OnGround = c.OnGround };
-                Post(ambient is null ? moved : ambient(moved));
+                current = current with { LatitudeDeg = c.LatitudeDeg, LongitudeDeg = c.LongitudeDeg, AltitudeM = c.AltitudeM, OnGround = c.OnGround, ParkingBrakeSet = false };
+                Post(ambient is null ? current : ambient(current));
+                break;
+            case SimCommand.ToggleParkingBrake:
+                current = current with { ParkingBrakeSet = !current.ParkingBrakeSet };
+                Post(current);
                 break;
             case SimCommand.SubscribeFrames:
                 Post(new FrameRendered(Stopwatch.GetTimestamp()));

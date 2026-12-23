@@ -20,6 +20,7 @@ public sealed class SimConnectLink : ISimLink
     private const uint WeatherModeEventId = 1;
     private const uint FrameEventId = 2;
     private const uint InitialPositionId = 2;
+    private const uint ParkingBrakeEventId = 9;
     private const uint FirstFreezeEventId = 10;
 
     private static readonly string[] FreezeEvents = ["FREEZE_LATITUDE_LONGITUDE_SET", "FREEZE_ALTITUDE_SET", "FREEZE_ATTITUDE_SET"];
@@ -36,6 +37,8 @@ public sealed class SimConnectLink : ISimLink
         ("SEA LEVEL PRESSURE", "millibars"),
         ("PLANE HEADING DEGREES TRUE", "degrees"),
         ("SIM ON GROUND", "bool"),
+        ("GROUND VELOCITY", "knots"),
+        ("BRAKE PARKING POSITION", "bool"),
     ];
 
     private readonly Channel<SimMessage> messages = Channel.CreateUnbounded<SimMessage>(new UnboundedChannelOptions { SingleWriter = true });
@@ -143,6 +146,7 @@ public sealed class SimConnectLink : ISimLink
         }
 
         Check(NativeMethods.WxDefineInitialPosition(handle, InitialPositionId));
+        Check(NativeMethods.WxMapEvent(handle, ParkingBrakeEventId, "PARKING_BRAKES"));
         for (var i = 0; i < FreezeEvents.Length; i++)
         {
             Check(NativeMethods.WxMapEvent(handle, FirstFreezeEventId + (uint)i, FreezeEvents[i]));
@@ -184,6 +188,7 @@ public sealed class SimConnectLink : ISimLink
         SimCommand.FreezeAircraft c => FreezeEvents
             .Select((_, i) => NativeMethods.WxSendUserEvent(handle, FirstFreezeEventId + (uint)i, c.Frozen ? 1u : 0u))
             .Min(),
+        SimCommand.ToggleParkingBrake => NativeMethods.WxSendUserEvent(handle, ParkingBrakeEventId, 0),
         SimCommand.MoveAircraft c => NativeMethods.WxSetInitialPosition(
             handle, InitialPositionId, c.LatitudeDeg, c.LongitudeDeg, c.AltitudeM / Units.MetresPerFoot, Units.RadiansToDegrees(c.HeadingTrueRad), c.OnGround ? 1u : 0u),
         SimCommand.ShowText c => NativeMethods.WxShowText(handle, (float)c.Seconds, c.Text),
@@ -247,7 +252,9 @@ public sealed class SimConnectLink : ISimLink
             values[6] + Units.ZeroCelsiusK,
             values[7] * Units.PascalsPerHectopascal,
             Units.DegreesToRadians(values[8]),
-            values[9] != 0);
+            values[9] != 0,
+            values[10] * Units.MpsPerKnot,
+            values[11] != 0);
     }
 
     private void Remember(uint packetId, SimCommand command)

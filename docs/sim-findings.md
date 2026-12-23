@@ -54,6 +54,15 @@ from `wxctl probe`. "Read back" means the string from `WeatherRequestObservation
 - Seventeen distant airports, chosen for rain, snow, thunder, freezing rain, fog, dust and smoke, matched too. The comparison allows for cloud turbulence, dropped pressure decimals and the sim writing its own conditions.
 - At the aircraft, 1 NM from KRND (`31017G22KT`, 15 C, 1011.5 hPa): 313/17 and later 313/22 kt, 15.0 C, 1011.5 hPa. Gusts are the likely reason for the change in speed.
 
+## Winds aloft at the aircraft
+
+`probe aloft --lift`, 21:06-21:14Z: 20 airports around KRND, each with 18 or so `&A` wind and temperature layers from GFS, such as `251170KT&A10298NG` and `-41/-49&A10298`. The aircraft was frozen at each height.
+
+- **Strings of 560-609 characters read back in full** at all 20 stations, including winds of 100 kt and more, sent as six digits.
+- **Between layers the sim interpolates by height**, in wind and temperature. Settled values against GFS at the same height (sim first): 6,000 ft 32.5 and 32 kt; 10,000 ft 54.8 and 55; 18,000 ft 75.1 and 76; 24,000 ft 116.3 and 117; 30,000 ft 159.7 and 160; 35,000 ft 251/167 and 251/167.
+- **After a jump in height, wind speed and temperature lag.** Direction was right at the first sample, 1 s later. Speed and temperature held an in-between value, usually for 2-3 s but in some cases for more than 6 s: at 24,000 ft, coming from 30,000, 127 kt was still shown after 6 s where 116 was right. Not measured in a normal climb.
+- Moving the aircraft by `Initial Position` released its parking brake, and it rolled about 270 m before this was noticed. The brake was not read before the first lift; it had not moved for an hour, so it was presumably on. The probe now restores the brake and checks the position.
+
 ## Changes over time
 
 - **Wind, temperature and pressure step.** From `27015KT 15/05 A2980` to `09030KT 05/00 A3010`, ambient values had fully changed at the first sample, 1 s later. Our smoothing must do all the work.
