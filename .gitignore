@@ -1,0 +1,18 @@
+# Build output
+bin/
+obj/
+out/
+.vs/
+*.user
+TestResults/
+
+# Runtime output
+*.log
+logs/
+cache/
+*.local.json
+
+# Lockheed Martin SDK files must never be committed
+SimConnect*.h
+SimConnect*.lib
+LockheedMartin.*.dll
