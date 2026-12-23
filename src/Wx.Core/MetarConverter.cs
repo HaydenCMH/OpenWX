@@ -6,7 +6,7 @@ public sealed record ConvertedMetar(SimObservation Observation, IReadOnlyList<st
 
 /// <summary>
 /// Expresses a METAR in the terms P3D understands. P3D ignores present-weather groups: it takes
-/// precipitation from a cloud layer, thunder from a CB, and turns rain to freezing rain below 0 C.
+/// precipitation from a cloud layer and all below it, thunder from a CB, and turns rain to freezing rain below 0 C.
 /// </summary>
 public static class MetarConverter
 {
@@ -109,7 +109,9 @@ public static class MetarConverter
 
         if (precipitation is not null)
         {
-            clouds[source] = clouds[source] with { PrecipitationType = precipitation.Type, PrecipitationRate = precipitation.Rate };
+            // P3D draws no rain under a dry layer, whatever falls from the ones above it.
+            var baseM = clouds[source].BaseM;
+            clouds = [.. clouds.Select(c => c.BaseM <= baseM ? c with { PrecipitationType = precipitation.Type, PrecipitationRate = precipitation.Rate } : c)];
         }
 
         return clouds;
