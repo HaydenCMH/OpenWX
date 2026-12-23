@@ -128,6 +128,7 @@ Aircraft parked at KRND, 22:05Z and 22:17Z, volumetric clouds, global mode. A se
 - `GLOB 000000Z 27020KT ...` set while paused is accepted. The aircraft still reads the old wind, and has the new one within 4 s of going on.
 - Weather set while slewing, or at 4x, applies at once. `IS SLEW ACTIVE` and `SIMULATION RATE` report both correctly.
 - `wxctl run` went through a 5 s pause, 4 s of slew and 4 s at 4x. When its process was killed and started again, it connected at once.
+- 12 minutes of `wxctl run`, 22:19-22:31Z: weather at the aircraft as sent in every line. The program's memory went from 222 to 255 MB. In 150 full-size loads from local copies it levelled off near 250 MB, with 75 MB in use, so that is not a leak.
 - Not seen yet: what loading a flight does to the weather mode and to stations we made, and what a crash of the sim looks like from outside.
 
 ## Changes over time
