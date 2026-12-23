@@ -9,14 +9,18 @@ namespace Wx.Sim;
 /// raises the documented exceptions. It says nothing about how P3D really behaves.
 /// </summary>
 /// <param name="ambient">Fills in the weather wherever the aircraft is moved to.</param>
+/// <param name="keepSent">False for long runs, so that <see cref="Sent"/> does not grow without end.</param>
 /// <param name="airspace">Gives it built-in stations, and weather at the aircraft that follows from what is sent.</param>
-public sealed class FakeSimLink(AircraftState aircraft, Func<AircraftState, AircraftState>? ambient = null, SimAirspace? airspace = null) : ISimLink
+public sealed class FakeSimLink(AircraftState aircraft, Func<AircraftState, AircraftState>? ambient = null, SimAirspace? airspace = null, bool keepSent = true) : ISimLink
 {
     private readonly Channel<SimMessage> messages = Channel.CreateUnbounded<SimMessage>();
     private readonly Dictionary<string, (double AltitudeM, string? Observation)> stations = [];
     private readonly List<SimCommand> sent = [];
     private readonly Lock gate = new();
     private AircraftState current = aircraft;
+    private uint packets;
+    private bool gone;
+    private SimAirspace? airspace = airspace;
 
     public ChannelReader<SimMessage> Messages => messages.Reader;
 
@@ -35,16 +39,24 @@ public sealed class FakeSimLink(AircraftState aircraft, Func<AircraftState, Airc
     {
         lock (gate)
         {
-            if (sent.Count == 0)
+            if (gone)
+            {
+                return Task.FromException<uint>(new SimDisconnectedException("The sim connection has ended."));
+            }
+
+            if (packets++ == 0)
             {
                 Post(new SimOpened("FakeSim", new Version(0, 0, 0, 0)));
                 Post(current);
             }
 
-            sent.Add(command);
-            var packetId = (uint)sent.Count;
-            Handle(command, packetId);
-            return Task.FromResult(packetId);
+            if (keepSent)
+            {
+                sent.Add(command);
+            }
+
+            Handle(command, packets);
+            return Task.FromResult(packets);
         }
     }
 
@@ -55,6 +67,32 @@ public sealed class FakeSimLink(AircraftState aircraft, Func<AircraftState, Airc
         {
             current = airspace?.Fill(state) ?? state;
             return current;
+        }
+    }
+
+    /// <summary>Reports this, as if it happened in the sim.</summary>
+    public void Say(SimMessage message) => Post(message);
+
+    /// <summary>Starts over with this airspace, as if every station and string were forgotten.</summary>
+    public void LoadFlight(SimAirspace fresh)
+    {
+        lock (gate)
+        {
+            stations.Clear();
+            airspace = fresh;
+        }
+    }
+
+    /// <summary>Ends the sim. If it crashed, the next command is the first to notice.</summary>
+    public void Quit(bool crashed)
+    {
+        lock (gate)
+        {
+            gone = true;
+            if (!crashed)
+            {
+                messages.Writer.TryComplete();
+            }
         }
     }
 

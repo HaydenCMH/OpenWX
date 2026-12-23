@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -19,14 +20,16 @@ public sealed class SourceUnavailableException(string message, Exception? inner 
 /// </summary>
 public sealed class CachedDownloader(RetryingHttp http, string cacheDirectory, TimeProvider clock)
 {
+    private readonly ConcurrentDictionary<string, (object Value, CacheEntry Entry)> remembered = [];
+
     /// <param name="parse">Turns the bytes into data. If it throws <see cref="FormatException"/> or
     /// <see cref="InvalidDataException"/>, the download is discarded and the previous copy kept.</param>
     /// <exception cref="SourceUnavailableException">There is neither a good download nor a cached copy.</exception>
     public async Task<Download<T>> GetAsync<T>(Uri url, TimeSpan minimumInterval, Func<byte[], T> parse, CancellationToken cancellation = default)
     {
         var dataPath = Path.Combine(cacheDirectory, Path.GetFileName(url.LocalPath));
-        var cached = ReadCache(dataPath, parse);
-        if (cached is { } fresh && clock.GetUtcNow() - fresh.Entry.CheckedUtc < minimumInterval)
+        var cached = remembered.TryGetValue(dataPath, out var known) ? ((T)known.Value, known.Entry) : ReadCache(dataPath, parse);
+        if (cached is { } fresh && (clock.GetUtcNow() - fresh.Entry.CheckedUtc).Duration() < minimumInterval)
         {
             return new Download<T>(fresh.Value, fresh.Entry, null);
         }
@@ -37,7 +40,7 @@ public sealed class CachedDownloader(RetryingHttp http, string cacheDirectory, T
             if (response.StatusCode == HttpStatusCode.NotModified && cached is { } current)
             {
                 var entry = current.Entry with { CheckedUtc = clock.GetUtcNow() };
-                WriteAtomically(EntryPath(dataPath), JsonSerializer.SerializeToUtf8Bytes(entry));
+                Keep(dataPath, null, current.Value!, entry);
                 return new Download<T>(current.Value, entry, null);
             }
 
@@ -45,12 +48,7 @@ public sealed class CachedDownloader(RetryingHttp http, string cacheDirectory, T
             var bytes = await response.Content.ReadAsByteArrayAsync(cancellation).ConfigureAwait(false);
             var value = parse(bytes);
             var newEntry = new CacheEntry(response.Headers.ETag?.ToString(), response.Content.Headers.LastModified, clock.GetUtcNow());
-            Directory.CreateDirectory(cacheDirectory);
-
-            // Drop the old entry first: a crash in between must not pair it with the new data.
-            File.Delete(EntryPath(dataPath));
-            WriteAtomically(dataPath, bytes);
-            WriteAtomically(EntryPath(dataPath), JsonSerializer.SerializeToUtf8Bytes(newEntry));
+            Keep(dataPath, bytes, value!, newEntry);
             return new Download<T>(value, newEntry, null);
         }
         catch (Exception exception) when (RetryingHttp.IsSourceFailure(exception, cancellation))
@@ -58,6 +56,28 @@ public sealed class CachedDownloader(RetryingHttp http, string cacheDirectory, T
             return cached is { } old
                 ? new Download<T>(old.Value, old.Entry, exception.Message)
                 : throw new SourceUnavailableException($"{url.Host}: {exception.Message}", exception);
+        }
+    }
+
+    /// <param name="bytes">Null if the file on disk is still right.</param>
+    private void Keep(string dataPath, byte[]? bytes, object value, CacheEntry entry)
+    {
+        remembered[dataPath] = (value, entry);
+        try
+        {
+            if (bytes is not null)
+            {
+                // Drop the old entry first: a crash in between must not pair it with the new data.
+                Directory.CreateDirectory(cacheDirectory);
+                File.Delete(EntryPath(dataPath));
+                WriteAtomically(dataPath, bytes);
+            }
+
+            WriteAtomically(EntryPath(dataPath), JsonSerializer.SerializeToUtf8Bytes(entry));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // A full or locked disk costs us the copy for the next start, not the data we just got.
         }
     }
 
@@ -71,7 +91,7 @@ public sealed class CachedDownloader(RetryingHttp http, string cacheDirectory, T
                 ? (parse(File.ReadAllBytes(dataPath)), entry)
                 : null;
         }
-        catch (Exception exception) when (exception is IOException or JsonException or FormatException or InvalidDataException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or FormatException or InvalidDataException)
         {
             // Missing or damaged: the same as having no cache.
             return null;

@@ -78,11 +78,22 @@ public sealed record SimException(uint Code, uint PacketId, uint ParameterIndex,
 
 public sealed record WeatherModeChanged(WeatherMode Mode) : SimMessage;
 
+/// <summary>The user paused the sim or let it go on. Reported once at the start too.</summary>
+public sealed record PauseChanged(bool Paused) : SimMessage;
+
+/// <summary>False while the sim shows a menu or loads, so nobody is flying. Reported once at the start too.</summary>
+public sealed record SimRunningChanged(bool Running) : SimMessage;
+
+/// <summary>A flight was loaded, which may replace the weather.</summary>
+public sealed record FlightLoaded : SimMessage;
+
 public sealed record ObservationReceived(uint RequestId, string Text) : SimMessage;
 
 /// <param name="Timestamp">From <see cref="System.Diagnostics.Stopwatch.GetTimestamp"/>.</param>
 public sealed record FrameRendered(long Timestamp) : SimMessage;
 
+/// <param name="SimRate">How much faster than real time the sim runs.</param>
+/// <param name="Slewing">The user is moving the aircraft about by hand, so it does not feel the air.</param>
 public sealed record AircraftState(
     double LatitudeDeg,
     double LongitudeDeg,
@@ -95,4 +106,6 @@ public sealed record AircraftState(
     double HeadingTrueRad = 0,
     bool OnGround = true,
     double GroundSpeedMps = 0,
-    bool ParkingBrakeSet = true) : SimMessage;
+    bool ParkingBrakeSet = true,
+    double SimRate = 1,
+    bool Slewing = false) : SimMessage;

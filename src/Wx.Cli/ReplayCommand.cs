@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.IO.Compression;
 using Wx.App;
 using Wx.Core;
 using Wx.Sim;
@@ -10,42 +8,25 @@ namespace Wx.Cli;
 /// Flies a track through <see cref="FakeSimLink"/>, second by second, with the weather data as it arrived that day.
 /// Shows that our side is smooth. It cannot show that P3D is.
 /// </summary>
-internal sealed class ReplayCommand
+/// <param name="prefix">Path and start of the file names, such as tests/fixtures/replay/short.</param>
+internal sealed class ReplayCommand(string prefix, IReadOnlyList<int> levelsHpa)
 {
-    // How long after its nominal time each GFS run was complete. The 06Z and 12Z runs of the fixtures' day took 3 h 34-36 min.
-    private static readonly TimeSpan ModelDelay = TimeSpan.FromMinutes(216);
     private static readonly TimeSpan MetarInterval = TimeSpan.FromMinutes(5);
     private const double LargestWindErrorMps = 5 * Units.MpsPerKnot;
 
-    private readonly List<(DateTimeOffset Time, GeoPoint Point, double AltitudeM, double GroundM)> track;
-    private readonly List<(DateTimeOffset Received, SurfaceReport Report)> metars;
-    private readonly List<ModelState> models;
-    private readonly IReadOnlyList<StationSite> sites;
-
-    /// <param name="prefix">Path and start of the file names, such as tests/fixtures/replay/short.</param>
-    /// <exception cref="FileNotFoundException">There is no such recording.</exception>
-    public ReplayCommand(string prefix, IReadOnlyList<int> levelsHpa)
-    {
-        track = [.. Rows($"{prefix}-track.csv").Select(r => (Time(r[0]), GeoPoint.FromDegrees(Number(r[1]), Number(r[2])), Number(r[3]), Number(r[4])))];
-        sites = StationSiteReader.Complete(Rows($"{prefix}-sites.csv").Select(r => (r[0], GeoPoint.FromDegrees(Number(r[1]), Number(r[2])), (double?)Number(r[3]))));
-        metars = ReadMetars($"{prefix}-metars.csv.gz");
-        models =
-        [
-            .. Directory.EnumerateFiles(Path.GetDirectoryName(Path.GetFullPath(prefix))!, Path.GetFileName(prefix) + "-gfs-*.grib2").Order(StringComparer.Ordinal)
-                .Select(f => new ModelState(GribDecoder.DecodeAll(File.ReadAllBytes(f)), levelsHpa)),
-        ];
-    }
+    private readonly Recording recording = new(prefix, levelsHpa);
 
     /// <param name="Commands">Everything that was sent, in order.</param>
     public sealed record Result(bool Passed, IReadOnlyList<SimCommand> Commands, IReadOnlyList<string> Problems);
 
     public async Task<Result> RunAsync(EngineOptions options, TextWriter output, TimeSpan? limit = null, RateLimits? checkedAgainst = null)
     {
+        var (track, metars, sites) = (recording.Track, recording.Metars, recording.Sites);
         IDepictionStrategy strategy = options.Depiction == Depiction.SingleField ? new SingleField(options) : new StationGrid(options, sites);
         var engine = new WeatherEngine(options, strategy);
         var start = track[0].Time;
         var end = limit is { } length && start + length < track[^1].Time ? start + length : track[^1].Time;
-        await using var link = new FakeSimLink(StateAt(start, 0), airspace: new SimAirspace(sites.Where(s => IsInSim(s.Id))));
+        await using var link = new FakeSimLink(recording.StateAt(start, 0), airspace: new SimAirspace(sites.Where(s => Recording.IsInSim(s.Id))));
         var check = new SmoothnessCheck(checkedAgainst ?? options.Limits);
         var problems = new List<string>();
         var errors = new List<double>();
@@ -60,13 +41,13 @@ internal sealed class ReplayCommand
                 row++;
             }
 
-            var state = link.Fly(StateAt(now, row));
+            var state = link.Fly(recording.StateAt(now, row));
             if (now > start + TimeSpan.FromSeconds(15))
             {
                 check.Add(now, state);
             }
 
-            var newest = ModelAt(now);
+            var newest = recording.ModelAt(now);
             if (now == start || (now - start).Ticks % MetarInterval.Ticks == 0 || newest != model)
             {
                 for (; next < metars.Count && metars[next].Received <= now; next++)
@@ -127,7 +108,7 @@ internal sealed class ReplayCommand
         {
             var here = track[^1].Point;
             var last = latest.Values.Where(r => r.Metar.Wind?.FromRad is not null && r.Metar.PressurePa is not null).MinBy(r => r.Position.DistanceM(here))!;
-            var parked = link.Fly(StateAt(end, track.Count - 2));
+            var parked = link.Fly(recording.StateAt(end, track.Count - 2));
             var (told, felt) = (WindVector.FromDirection(last.Metar.Wind!.FromRad!.Value, last.Metar.Wind.SpeedMps), WindVector.FromDirection(parked.AmbientWindFromRad, parked.AmbientWindMps));
             var windOffKt = new WindVector(felt.UMps - told.UMps, felt.VMps - told.VMps).SpeedMps / Units.MpsPerKnot;
             var pressureOffHpa = (parked.SeaLevelPressurePa - last.Metar.PressurePa!.Value) / Units.PascalsPerHectopascal;
@@ -168,55 +149,6 @@ internal sealed class ReplayCommand
         return new Result(problems.Count == 0, link.Sent, problems);
     }
 
-    /// <summary>P3D does not have every airport we know of. Around Des Moines it lacked most with a digit in their ID.</summary>
-    private static bool IsInSim(string id) => !id.Any(char.IsAsciiDigit);
-
     private static bool IsExpected(SimException exception) =>
-        exception is { Code: 14, Cause: SimCommand.SetObservation { Text: var text } } && !IsInSim(text[..text.IndexOf(' ', StringComparison.Ordinal)]);
-
-    private AircraftState StateAt(DateTimeOffset now, int row)
-    {
-        var (a, b) = (track[row], track[Math.Min(row + 1, track.Count - 1)]);
-        var weight = b.Time > a.Time ? Math.Clamp((now - a.Time) / (b.Time - a.Time), 0, 1) : 0;
-        var distanceM = a.Point.DistanceM(b.Point);
-        var bearing = Math.Atan2(
-            Math.Sin(b.Point.LongitudeRad - a.Point.LongitudeRad) * Math.Cos(b.Point.LatitudeRad),
-            (Math.Cos(a.Point.LatitudeRad) * Math.Sin(b.Point.LatitudeRad)) - (Math.Sin(a.Point.LatitudeRad) * Math.Cos(b.Point.LatitudeRad) * Math.Cos(b.Point.LongitudeRad - a.Point.LongitudeRad)));
-        var point = distanceM > 1 ? a.Point.Toward(bearing, distanceM * weight) : a.Point;
-        var (altitudeM, groundM) = (double.Lerp(a.AltitudeM, b.AltitudeM, weight), double.Lerp(a.GroundM, b.GroundM, weight));
-        return new AircraftState(
-            point.LatitudeDeg, point.LongitudeDeg, altitudeM, groundM, 0, 0, 288, 101_325, bearing, altitudeM - groundM < 5, distanceM / Math.Max(1, (b.Time - a.Time).TotalSeconds));
-    }
-
-    /// <summary>The newest run that was out by then and covers the time, as <see cref="Wx.Sources.GfsSource"/> would pick.</summary>
-    private ModelAtmosphere ModelAt(DateTimeOffset now)
-    {
-        var pair = models.GroupBy(m => m.CycleUtc).Where(g => g.Key + ModelDelay <= now).OrderByDescending(g => g.Key)
-            .Select(g => (Earlier: g.LastOrDefault(m => m.ValidUtc <= now), Later: g.FirstOrDefault(m => m.ValidUtc > now)))
-            .First(p => p is { Earlier: not null, Later: not null });
-        return new ModelAtmosphere(pair.Earlier!, pair.Later!);
-    }
-
-    private static List<(DateTimeOffset, SurfaceReport)> ReadMetars(string path)
-    {
-        using var reader = new StreamReader(new GZipStream(File.OpenRead(path), CompressionMode.Decompress));
-        var header = reader.ReadLine()!;
-        var found = new List<(DateTimeOffset, SurfaceReport)>();
-        while (reader.ReadLine() is { } line)
-        {
-            // One at a time, to keep each report with the time it was received.
-            foreach (var report in MetarCsvReader.Read(new StringReader($"{header}\n{line}")).Reports)
-            {
-                found.Add((Time(line[(line.LastIndexOf(',') + 1)..]), report));
-            }
-        }
-
-        return found;
-    }
-
-    private static IEnumerable<string[]> Rows(string path) => File.ReadLines(path).Skip(1).Select(l => l.Split(','));
-
-    private static DateTimeOffset Time(string text) => DateTimeOffset.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal);
-
-    private static double Number(string text) => double.Parse(text, CultureInfo.InvariantCulture);
+        exception is { Code: 14, Cause: SimCommand.SetObservation { Text: var text } } && !Recording.IsInSim(text[..text.IndexOf(' ', StringComparison.Ordinal)]);
 }

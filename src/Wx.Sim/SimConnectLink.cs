@@ -15,10 +15,16 @@ public sealed class SimConnectLink : ISimLink
     // SimConnect reports "nothing waiting" and most failures alike as E_FAIL.
     private const int NothingWaiting = unchecked((int)0x80004005);
     private const int RememberedPackets = 1024;
+    private const string SimProcess = "Prepar3D";
+    private static readonly TimeSpan SuspiciousSilence = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan LongestGoodbye = TimeSpan.FromSeconds(5);
     private const uint UserStateId = 1;
     private const uint StationRequestId = 2;
     private const uint WeatherModeEventId = 1;
     private const uint FrameEventId = 2;
+    private const uint PauseEventId = 3;
+    private const uint SimEventId = 4;
+    private const uint FlightLoadedEventId = 5;
     private const uint InitialPositionId = 2;
     private const uint ParkingBrakeEventId = 9;
     private const uint FirstFreezeEventId = 10;
@@ -39,6 +45,8 @@ public sealed class SimConnectLink : ISimLink
         ("SIM ON GROUND", "bool"),
         ("GROUND VELOCITY", "knots"),
         ("BRAKE PARKING POSITION", "bool"),
+        ("SIMULATION RATE", "number"),
+        ("IS SLEW ACTIVE", "bool"),
     ];
 
     private readonly Channel<SimMessage> messages = Channel.CreateUnbounded<SimMessage>(new UnboundedChannelOptions { SingleWriter = true });
@@ -51,6 +59,8 @@ public sealed class SimConnectLink : ISimLink
     private readonly Thread thread;
     private readonly string clientName;
     private readonly Lock gate = new();
+    private int[] simProcesses = [];
+    private long heardAt;
     private volatile bool stopping;
     private bool ended;
     private nint handle;
@@ -94,7 +104,9 @@ public sealed class SimConnectLink : ISimLink
     {
         stopping = true;
         queueSignal.Set();
-        return new ValueTask(Task.Run(thread.Join));
+
+        // A frozen sim can hold the thread inside a call. It is a background thread, so it cannot keep us from exiting.
+        return new ValueTask(Task.Run(() => thread.Join(LongestGoodbye)));
     }
 
     private void Run()
@@ -108,6 +120,7 @@ public sealed class SimConnectLink : ISimLink
             }
 
             Subscribe();
+            (simProcesses, heardAt) = (SimProcesses(), Stopwatch.GetTimestamp());
             connected.SetResult();
             WaitHandle[] signals = [simSignal, queueSignal];
             while (!stopping)
@@ -120,6 +133,10 @@ public sealed class SimConnectLink : ISimLink
 
                 // The timeout is a safety net in case a signal is ever missed.
                 WaitHandle.WaitAny(signals, 250);
+                if (HasSimDied())
+                {
+                    break;
+                }
             }
 
             // Let commands queued just before disposal, such as cleanup, reach the sim.
@@ -154,6 +171,9 @@ public sealed class SimConnectLink : ISimLink
 
         Check(NativeMethods.WxRequestUserDataEverySecond(handle, UserStateId, UserStateId));
         Check(NativeMethods.WxSubscribeSystemEvent(handle, WeatherModeEventId, "WeatherModeChanged"));
+        Check(NativeMethods.WxSubscribeSystemEvent(handle, PauseEventId, "Pause"));
+        Check(NativeMethods.WxSubscribeSystemEvent(handle, SimEventId, "Sim"));
+        Check(NativeMethods.WxSubscribeSystemEvent(handle, FlightLoadedEventId, "FlightLoaded"));
     }
 
     private void SendQueued()
@@ -207,6 +227,7 @@ public sealed class SimConnectLink : ISimLink
                 return result == NothingWaiting;
             }
 
+            heardAt = Stopwatch.GetTimestamp();
             switch (native.Kind)
             {
                 case NativeMessageKind.Quit:
@@ -222,6 +243,15 @@ public sealed class SimConnectLink : ISimLink
                 case NativeMessageKind.Event when native.Id == WeatherModeEventId:
                     messages.Writer.TryWrite(new WeatherModeChanged((WeatherMode)native.Value));
                     break;
+                case NativeMessageKind.Event when native.Id == PauseEventId:
+                    messages.Writer.TryWrite(new PauseChanged(native.Value != 0));
+                    break;
+                case NativeMessageKind.Event when native.Id == SimEventId:
+                    messages.Writer.TryWrite(new SimRunningChanged(native.Value != 0));
+                    break;
+                case NativeMessageKind.Event when native.Id == FlightLoadedEventId:
+                    messages.Writer.TryWrite(new FlightLoaded());
+                    break;
                 case NativeMessageKind.Event when native.Id == FrameEventId:
                     messages.Writer.TryWrite(new FrameRendered(Stopwatch.GetTimestamp()));
                     break;
@@ -233,6 +263,26 @@ public sealed class SimConnectLink : ISimLink
                     break;
             }
         }
+    }
+
+    /// <summary>A sim that crashes says no goodbye, and its silence looks the same as having nothing to say.</summary>
+    private bool HasSimDied()
+    {
+        if (Stopwatch.GetElapsedTime(heardAt) < SuspiciousSilence)
+        {
+            return false;
+        }
+
+        heardAt = Stopwatch.GetTimestamp();
+        return simProcesses.Length > 0 && !SimProcesses().Intersect(simProcesses).Any();
+    }
+
+    private static int[] SimProcesses()
+    {
+        var found = Process.GetProcessesByName(SimProcess);
+        var ids = Array.ConvertAll(found, p => p.Id);
+        Array.ForEach(found, p => p.Dispose());
+        return ids;
     }
 
     private static unsafe string Text(in NativeMessage native) => Encoding.Latin1.GetString(native.Text, (int)native.TextLength);
@@ -254,7 +304,9 @@ public sealed class SimConnectLink : ISimLink
             Units.DegreesToRadians(values[8]),
             values[9] != 0,
             values[10] * Units.MpsPerKnot,
-            values[11] != 0);
+            values[11] != 0,
+            values[12],
+            values[13] != 0);
     }
 
     private void Remember(uint packetId, SimCommand command)

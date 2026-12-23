@@ -54,6 +54,42 @@ public sealed class DownloadTests : IDisposable
     }
 
     [Fact]
+    public async Task WaitsAsLongAsTheServerAsksEvenInLaterCalls()
+    {
+        var downloader = Downloader();
+        replies.Enqueue(_ => new HttpResponseMessage(HttpStatusCode.TooManyRequests) { Headers = { RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromMinutes(10)) } });
+        await Assert.ThrowsAsync<SourceUnavailableException>(() => Get(downloader));
+        clock.Advance(TimeSpan.FromMinutes(9));
+        await Assert.ThrowsAsync<SourceUnavailableException>(() => Get(downloader));
+        Assert.Single(requests);
+
+        clock.Advance(TimeSpan.FromMinutes(1));
+        Reply("one");
+        Assert.Equal("one", (await Get(downloader)).Value);
+    }
+
+    [Fact]
+    public async Task ALockedDiskDoesNotCostUsTheData()
+    {
+        Reply("one");
+        await GetAsync();
+        clock.Advance(Interval);
+        Reply("two");
+        var downloader = Downloader();
+        using (var hold = new FileStream(Directory.GetFiles(directory, "*.gz").Single(), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            var download = await Get(downloader);
+            Assert.Equal(("two", null), (download.Value, download.Error));
+        }
+
+        Assert.Equal("two", (await Get(downloader)).Value); // Remembered, so not asked for again.
+        Assert.Equal(2, requests.Count);
+    }
+
+    private static Task<Download<string>> Get(CachedDownloader downloader) =>
+        downloader.GetAsync(Url, Interval, System.Text.Encoding.UTF8.GetString);
+
+    [Fact]
     public async Task RetriesWithGrowingDelays()
     {
         Reply("busy", HttpStatusCode.ServiceUnavailable);

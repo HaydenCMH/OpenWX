@@ -65,7 +65,7 @@ public sealed partial class GfsSource(RetryingHttp http, SourceOptions options, 
         }
 
         // Nothing covers this time: use whichever saved hour is nearest to it.
-        foreach (var name in SavedNames().OrderBy(n => (ValidUtc(n) - now).Duration()))
+        foreach (var name in SavedNames().Union(loaded.Keys).ToArray().OrderBy(n => (ValidUtc(n) - now).Duration()))
         {
             if (Load(name) is { } state)
             {
@@ -104,7 +104,7 @@ public sealed partial class GfsSource(RetryingHttp http, SourceOptions options, 
         {
             return loaded[name] = Decode(File.ReadAllBytes(Path.Combine(options.CacheDirectory, name)), ValidUtc(name));
         }
-        catch (Exception exception) when (exception is IOException or FormatException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or FormatException)
         {
             // Missing or damaged: the same as not having it.
             return null;
@@ -132,10 +132,7 @@ public sealed partial class GfsSource(RetryingHttp http, SourceOptions options, 
                 }
 
                 var state = Decode(bytes, valid);
-                Directory.CreateDirectory(options.CacheDirectory);
-                var target = Path.Combine(options.CacheDirectory, name);
-                await File.WriteAllBytesAsync(target + ".tmp", bytes, cancellation).ConfigureAwait(false);
-                File.Move(target + ".tmp", target, overwrite: true);
+                Save(name, bytes);
                 return (loaded[name] = state, null);
             }
             catch (Exception exception) when (RetryingHttp.IsSourceFailure(exception, cancellation))
@@ -145,6 +142,21 @@ public sealed partial class GfsSource(RetryingHttp http, SourceOptions options, 
         }
 
         return (null, string.Join("; ", errors));
+    }
+
+    private void Save(string name, byte[] bytes)
+    {
+        try
+        {
+            Directory.CreateDirectory(options.CacheDirectory);
+            var target = Path.Combine(options.CacheDirectory, name);
+            File.WriteAllBytes(target + ".tmp", bytes);
+            File.Move(target + ".tmp", target, overwrite: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // A full or locked disk costs us the copy for the next start, not the data we just got.
+        }
     }
 
     private async Task<byte[]?> DownloadAsync(GfsServer server, Uri url, CancellationToken cancellation)
@@ -199,14 +211,14 @@ public sealed partial class GfsSource(RetryingHttp http, SourceOptions options, 
 
     private void KeepOnly(string[] names)
     {
-        foreach (var name in SavedNames().Except(names))
+        foreach (var name in SavedNames().Union(loaded.Keys).Except(names).ToArray())
         {
             loaded.Remove(name);
             try
             {
                 File.Delete(Path.Combine(options.CacheDirectory, name));
             }
-            catch (IOException)
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
                 // Open elsewhere: it will go next time.
             }
