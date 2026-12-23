@@ -28,6 +28,7 @@ public static partial class ObservationDecoder
         var clouds = new List<CloudLayer>();
         var temperatures = new List<TemperatureLayer>();
         string? wholeMiles = null;
+        var skyClear = false;
 
         for (var i = 0; i < tokens.Length; i++)
         {
@@ -104,7 +105,11 @@ public static partial class ObservationDecoder
             {
                 conditions.Add(token);
             }
-            else if (token is not ("CLR" or "SKC"))
+            else if (token is "CLR" or "SKC")
+            {
+                skyClear = true;
+            }
+            else
             {
                 unrecognised.Add(token);
             }
@@ -118,6 +123,7 @@ public static partial class ObservationDecoder
             Visibility = visibility,
             Conditions = conditions,
             Clouds = clouds,
+            SkyClear = skyClear,
             Temperatures = temperatures,
             PressurePa = pressurePa,
             Aloft = aloft,

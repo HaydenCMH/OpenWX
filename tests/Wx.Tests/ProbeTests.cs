@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Wx.Cli;
+using Wx.Core;
 using Wx.Sim;
 
 namespace Wx.Tests;
@@ -29,6 +30,17 @@ public class ProbeTests
         var created = link.Sent.OfType<SimCommand.CreateStation>().Select(c => c.Id).ToArray();
         Assert.Equal(9, created.Length);
         Assert.Equal(created, link.Sent.OfType<SimCommand.RemoveStation>().Select(c => c.Id));
+    }
+
+    [Fact]
+    public async Task AirportProbeSetsTheNearestFiveAndFindsThemMatching()
+    {
+        var airports = AirportProbe.ChooseNearest(MetarTests.Captured(), GeoPoint.FromDegrees(Aircraft.LatitudeDeg, Aircraft.LongitudeDeg), 5);
+        var (link, report) = await RunAsync((session, report) => new AirportProbe(session, report, TimeSpan.FromMilliseconds(5), airports).RunAsync());
+
+        Assert.Equal("KSEA", airports[0].Metar.StationId);
+        Assert.Equal(5, link.Sent.OfType<SimCommand.SetObservation>().Count());
+        Assert.Contains("5 of 5 airports match", report, StringComparison.Ordinal);
     }
 
     [Fact]

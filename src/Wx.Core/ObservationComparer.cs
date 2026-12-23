@@ -41,6 +41,11 @@ public static class ObservationComparer
         Each("visibility", sent.Visibility, read.Visibility, (name, a, b) =>
             Check($"{name} (m)", a.VisibilityM, b.VisibilityM, Math.Max(100, a.VisibilityM * 0.05)));
         Same("conditions", string.Join(' ', sent.Conditions), string.Join(' ', read.Conditions));
+        if (sent.SkyClear && read.Clouds.Count > 0)
+        {
+            differences.Add($"cloud layers: sent clear sky, read {read.Clouds.Count}");
+        }
+
         Each("cloud", sent.Clouds, read.Clouds, (name, a, b) =>
         {
             Check($"{name} base (m)", a.BaseM, b.BaseM, AltitudeToleranceM);

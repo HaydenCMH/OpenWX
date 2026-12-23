@@ -52,6 +52,11 @@ public sealed class ObservationEncoder(NegativeStyle negativeTemperatures = Nega
             AppendCloud(text, cloud);
         }
 
+        if (observation.SkyClear && observation.Clouds.Count == 0)
+        {
+            text.Append(" CLR");
+        }
+
         foreach (var layer in observation.Temperatures)
         {
             text.Append($" {Celsius(layer.TemperatureK)}/{Celsius(layer.DewPointK)}");

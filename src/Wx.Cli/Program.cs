@@ -1,37 +1,77 @@
+using System.Text.Json;
 using Wx.Cli;
+using Wx.Core;
 using Wx.Sim;
+using Wx.Sources;
 
 const string Usage = """
+    wxctl fetch [ID...] [--cache DIR]               Get the world's METARs, and show how the given airports would be sent to P3D
+
     wxctl probe strings [--out DIR]                 Inject test strings, read them back, show the differences (about 2 minutes)
     wxctl probe clouds --label NAME [--out DIR]     Change clouds step by step and measure stutter (about 75 seconds)
+    wxctl probe airports [ID...] [--out DIR] [--cache DIR]
+                                                    Set real METARs at the given airports, or the 5 nearest, and compare (about 15 seconds)
 
-    Both need Prepar3D running with a flight loaded, and both replace the sim's current weather.
+    The probes need Prepar3D running with a flight loaded, and replace the sim's current weather.
     NAME describes the sim's cloud setting, such as legacy or volumetric.
     """;
 
-if (args is not ["probe", "strings" or "clouds", ..])
+var words = new List<string>();
+var options = new Dictionary<string, string>();
+for (var i = 0; i < args.Length; i++)
 {
-    Console.Error.WriteLine(args is ["plan" or "fetch" or "replay", ..] ? $"'{args[0]}' is not built yet.\n\n{Usage}" : Usage);
-    return 2;
+    if (!args[i].StartsWith("--", StringComparison.Ordinal))
+    {
+        words.Add(args[i]);
+    }
+    else if (args[i] is "--label" or "--out" or "--cache" && i + 1 < args.Length)
+    {
+        options[args[i]] = args[++i];
+    }
+    else
+    {
+        return Fail(Usage, 2);
+    }
 }
 
-var options = new Dictionary<string, string>();
-for (var i = 2; i < args.Length; i += 2)
+var probe = words is ["probe", _, ..] ? words[1] : "";
+var stationIds = words.Skip(words is ["fetch", ..] ? 1 : 2).Select(id => id.ToUpperInvariant()).ToArray();
+if (words is not (["fetch", ..] or ["probe", "strings" or "clouds"] or ["probe", "airports", ..]))
 {
-    if (args[i] is not ("--label" or "--out") || i + 1 == args.Length)
+    return Fail(words is ["plan" or "replay", ..] ? $"'{words[0]}' is not built yet.\n\n{Usage}" : Usage, 2);
+}
+
+if (probe == "clouds" && !options.ContainsKey("--label"))
+{
+    return Fail($"probe clouds needs --label.\n\n{Usage}", 2);
+}
+
+MetarSnapshot? metars = null;
+if (probe is "" or "airports")
+{
+    try
     {
-        Console.Error.WriteLine(Usage);
-        return 2;
+        var sources = SourceOptions.Load(Path.Combine(SourceOptions.DefaultDirectory, "config.json"));
+        metars = await FetchCommand.LoadAsync(options.TryGetValue("--cache", out var cache) ? sources with { CacheDirectory = Path.GetFullPath(cache) } : sources, Console.Out);
+    }
+    catch (SourceUnavailableException exception)
+    {
+        return Fail($"No METARs: {exception.Message}", 1);
+    }
+    catch (JsonException exception)
+    {
+        return Fail($"config.json is not valid: {exception.Message}", 1);
     }
 
-    options[args[i]] = args[i + 1];
-}
+    if (probe == "")
+    {
+        return FetchCommand.Show(metars, stationIds, Console.Out) ? 0 : 1;
+    }
 
-var clouds = args[1] == "clouds";
-if (clouds && !options.ContainsKey("--label"))
-{
-    Console.Error.WriteLine($"probe clouds needs --label.\n\n{Usage}");
-    return 2;
+    if (stationIds.FirstOrDefault(id => metars.Reports.All(r => r.Metar.StationId != id)) is { } unknown)
+    {
+        return Fail($"{unknown}: no current METAR", 1);
+    }
 }
 
 SimConnectLink link;
@@ -41,13 +81,11 @@ try
 }
 catch (SimDisconnectedException exception)
 {
-    Console.Error.WriteLine(exception.Message);
-    return 1;
+    return Fail(exception.Message, 1);
 }
 catch (DllNotFoundException)
 {
-    Console.Error.WriteLine("WxBridge.dll is missing. Run ./build.ps1 on a PC with the Prepar3D SDK.");
-    return 1;
+    return Fail("WxBridge.dll is missing. Run ./build.ps1 on a PC with the Prepar3D SDK.", 1);
 }
 
 var report = new ProbeReport(Console.Out);
@@ -60,11 +98,26 @@ await using (link)
     try
     {
         var sim = await session.Opened.WaitAsync(second * 10);
-        report.Line($"# Probe {args[1]} {options.GetValueOrDefault("--label")}".TrimEnd());
+        report.Line($"# Probe {probe} {options.GetValueOrDefault("--label")}".TrimEnd());
         report.Line($"{sim.Application} {sim.Version}, {DateTime.UtcNow:yyyy-MM-dd HH:mm}Z");
         var start = await session.FirstState.WaitAsync(second * 30);
         report.Line($"aircraft at {start.LatitudeDeg:F4}, {start.LongitudeDeg:F4}, {start.AltitudeM:F0} m, ground {start.GroundAltitudeM:F0} m");
-        await (clouds ? new CloudProbe(session, report, second).RunAsync() : new StringProbe(session, report, second).RunAsync());
+        switch (probe)
+        {
+            case "clouds":
+                await new CloudProbe(session, report, second).RunAsync();
+                break;
+            case "strings":
+                await new StringProbe(session, report, second).RunAsync();
+                break;
+            default:
+                var airports = stationIds.Length > 0
+                    ? [.. stationIds.Select(id => metars!.Reports.First(r => r.Metar.StationId == id))]
+                    : AirportProbe.ChooseNearest(metars!, GeoPoint.FromDegrees(start.LatitudeDeg, start.LongitudeDeg), 5);
+                exitCode = await new AirportProbe(session, report, second, airports).RunAsync() ? 0 : 1;
+                break;
+        }
+
         report.Heading("Other events");
         report.Line($"weather modes reported: {string.Join(", ", session.Modes)}");
         foreach (var exception in session.Unattributed)
@@ -86,8 +139,14 @@ await using (link)
 
 var directory = Path.GetFullPath(options.GetValueOrDefault("--out", Path.Combine("out", "probe")));
 Directory.CreateDirectory(directory);
-var name = string.Concat($"{args[1]}-{options.GetValueOrDefault("--label")}-{DateTime.UtcNow:yyyyMMdd-HHmmss}.md".Split(Path.GetInvalidFileNameChars()));
+var name = string.Concat($"{probe}-{options.GetValueOrDefault("--label")}-{DateTime.UtcNow:yyyyMMdd-HHmmss}.md".Split(Path.GetInvalidFileNameChars()));
 var path = Path.Combine(directory, name);
 File.WriteAllText(path, report.Text);
 Console.WriteLine($"\nSaved to {path}\nThe probe replaced your weather. Pick a weather theme in the sim to restore it.");
 return exitCode;
+
+static int Fail(string message, int exitCode)
+{
+    Console.Error.WriteLine(message);
+    return exitCode;
+}

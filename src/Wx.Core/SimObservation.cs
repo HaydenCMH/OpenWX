@@ -64,6 +64,9 @@ public sealed record SimObservation(string StationId)
 
     public IReadOnlyList<CloudLayer> Clouds { get; init; } = [];
 
+    /// <summary>States outright that there is no cloud, where an empty <see cref="Clouds"/> says nothing.</summary>
+    public bool SkyClear { get; init; }
+
     public IReadOnlyList<TemperatureLayer> Temperatures { get; init; } = [];
 
     public double? PressurePa { get; init; }

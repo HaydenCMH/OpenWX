@@ -40,8 +40,10 @@ Data flow: sources -> `WeatherSnapshot` -> fusion -> `StationPlan` (list of stat
 - `./build.ps1` builds everything. If it cannot find the SDK it skips `WxBridge` and says so.
 - `dotnet test --filter Category!=Live` is the default check: offline, under 60 seconds.
 - `dotnet test --filter Category=Live` hits real servers. Run it only after changing `Wx.Sources`.
+- `wxctl fetch KSEA EGLL` gets the world's METARs, prints the parse rate and shows the P3D strings for those airports. No sim needed.
 - `wxctl probe strings` needs P3D running with a flight loaded. It injects test strings, reads them back and prints the differences.
-- `wxctl probe clouds --label legacy|volumetric` changes clouds step by step and measures frame gaps. Both probes replace the sim's weather and save a report in `out/probe/`.
+- `wxctl probe clouds --label legacy|volumetric` changes clouds step by step and measures frame gaps. All probes replace the sim's weather and save a report in `out/probe/`.
+- `wxctl probe airports [ID...]` sets real METARs at the given airports, or the 5 nearest, and compares the read-back. This is M1's sim check.
 - Not built yet: `wxctl plan --lat 51.47 --lon -0.45 --alt 35000` prints the exact strings that would be injected, with no sim needed.
 
 Create these in M0 and keep this list correct when they change.
