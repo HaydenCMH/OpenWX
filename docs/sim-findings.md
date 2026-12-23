@@ -36,7 +36,10 @@ from `wxctl probe`. "Read back" means the string from `WeatherRequestObservation
 ## Clouds
 
 Seen in window captures (about 20:30-20:45Z), nine stations 10 NM apart, aircraft at the middle one.
-The user's cloud setting during these captures is not confirmed.
+`Prepar3D.cfg` had `CloudQuality=4` and `EnhancedAtmospherics=1` when read before and after them, so these are volumetric clouds.
+
+- **Where the setting lives:** the "Volumetric Clouds:" slider in P3D's graphics settings, saved as `CloudQuality` under `[WEATHER]` in `Prepar3D.cfg`. 0 is presumably off; not tested. It is separate from the Enhanced Atmospherics checkbox: the v5.2 release notes say that works with legacy clouds too. So the engine may be able to read the mode instead of asking.
+- **P3D says itself that stations need legacy clouds.** Its weather screen's tooltip reads: "Select weather stations. Only supported when Volumetric Clouds are disabled."
 
 - **The sky is drawn from the previous distinct cloud state.** The sim's data changes at once, but the picture is one change behind, however long you wait (watched for 14 s):
   - `CLR` then `8ST040`: sky stays clear, ground stays sunny. Then `CLR`: the overcast's shadow appears under a clear sky. Then `3CU040` after `8ST080`: the overcast is drawn, not the cumulus.
@@ -47,8 +50,8 @@ The user's cloud setting during these captures is not confirmed.
   - `probe clouds` uses this now. Captures every second showed the expected sky within 1-2 s of each change, and no visible change for a repeat, a wind-only update or a 15 s merge.
 - **One sky everywhere, as far as seen:** with `8ST080` 10 NM ahead and `CLR` overhead, sent in two steps, no cloud was drawn ahead. With `8ST080` overhead and `CLR` ahead, the overcast reached the horizon. One heading only. The data stayed separate per station: the interpolated weather at the aircraft was `CLR` in the first case.
 - Frame gaps, at a steady 22 ms median: longest 24 ms at baseline; 64-71 ms for most updates of nine stations without a merge, even with identical strings or only a wind change.
-- What the user saw in `probe clouds` at 20:23Z, labelled legacy: clear, instant solid overcast, instant clear, no flicker, no fade, clear at the end. That version sent each change once, so which step each picture belonged to is uncertain.
+- What the user saw in `probe clouds` at 20:23Z, labelled legacy but probably volumetric, as the saved setting was 4 before and after: clear, instant solid overcast, instant clear, no flicker, no fade, clear at the end. That version sent each change once, so which step each picture belonged to is uncertain.
 
 ## Still open for M0
 
-- All of "Clouds" under the other cloud setting (legacy or volumetric), including whether the picture is also one change behind.
+- All of "Clouds" with legacy clouds, including whether the picture is also one change behind.
