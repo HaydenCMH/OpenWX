@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Wx.Sim\Wx.Sim.csproj" />
+    <ProjectReference Include="..\Wx.Sources\Wx.Sources.csproj" />
+  </ItemGroup>
+</Project>

@@ -17,6 +17,14 @@ public sealed record SourceOptions
     /// <summary>A file with fewer reports than this is treated as damaged. A normal one has about 5,000.</summary>
     public int MinimumMetarCount { get; init; } = 1000;
 
+    public Uri StationUrl { get; init; } = new("https://aviationweather.gov/data/cache/stations.cache.json.gz");
+
+    /// <summary>The least time between requests for station positions, which are rebuilt daily.</summary>
+    public TimeSpan StationInterval { get; init; } = TimeSpan.FromDays(1);
+
+    /// <summary>A file with fewer stations than this is treated as damaged. A normal one has about 9,000.</summary>
+    public int MinimumStationCount { get; init; } = 5000;
+
     /// <summary>Servers that hold the GFS files in NOAA's folder layout, in order of preference.</summary>
     public IReadOnlyList<GfsServer> GfsServers { get; init; } =
     [

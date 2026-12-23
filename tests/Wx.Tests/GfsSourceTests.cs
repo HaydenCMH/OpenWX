@@ -30,8 +30,8 @@ public sealed class GfsSourceTests : IDisposable
         var chosen = GfsIndex.Select(records, new SourceOptions().GfsLevelsHpa);
 
         Assert.Equal(743, records.Count);
-        Assert.Equal((21 * 5) + 3, chosen.Count);
-        Assert.InRange(chosen.Sum(r => r.Length!.Value), 7_000_000, 8_000_000);
+        Assert.Equal((21 * 6) + 3, chosen.Count);
+        Assert.InRange(chosen.Sum(r => r.Length!.Value), 8_000_000, 9_000_000);
         Assert.InRange(GfsIndex.Group(chosen, 0).Count, 20, 60);
         Assert.InRange(GfsIndex.Group(chosen, 1_000_000).Count, 1, 5);
         Assert.Throws<FormatException>(() => GfsIndex.Select([.. records.Take(400)], new SourceOptions().GfsLevelsHpa));

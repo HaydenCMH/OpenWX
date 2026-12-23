@@ -12,9 +12,20 @@ public sealed class ObservationEncoder(NegativeStyle negativeTemperatures = Nega
 {
     public const int MaxLength = 2000;
 
+    /// <summary>
+    /// The most wind or temperature layers above the surface. With more temperatures P3D overwrites the surface
+    /// temperature, and with more winds it loses the sections that follow. It raises no exception.
+    /// </summary>
+    public const int MaxLayers = 19;
+
     /// <exception cref="ArgumentException">The observation cannot be expressed as a valid string.</exception>
     public string Encode(SimObservation observation)
     {
+        if (Math.Max(observation.TurbulentWinds.Count, observation.Temperatures.Count(t => t.AltitudeM is not null)) > MaxLayers)
+        {
+            throw new ArgumentException($"{observation.StationId}: more than {MaxLayers} wind or temperature layers.", nameof(observation));
+        }
+
         if (observation.Aloft.Count > 0 && observation.TurbulentWinds.Count > 0)
         {
             throw new ArgumentException("Use one winds-aloft form, not both.", nameof(observation));
