@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Wx.Tests" />
+    <ProjectReference Include="..\Wx.Core\Wx.Core.csproj" />
+    <!-- Built by build.ps1; absent when the P3D SDK is not installed. -->
+    <None Include="$(MSBuildThisFileDirectory)..\..\out\native\$(Configuration)\WxBridge.dll" Condition="Exists('$(MSBuildThisFileDirectory)..\..\out\native\$(Configuration)\WxBridge.dll')" Link="WxBridge.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

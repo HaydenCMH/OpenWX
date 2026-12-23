@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Wx.Core/Wx.Core.csproj" />
+    <Project Path="src/Wx.Sim/Wx.Sim.csproj" />
+    <Project Path="src/Wx.Cli/Wx.Cli.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Wx.Tests/Wx.Tests.csproj" />
+  </Folder>
+</Solution>

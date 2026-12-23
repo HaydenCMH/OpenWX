@@ -1,0 +1,85 @@
+using System.Threading.Channels;
+
+namespace Wx.Sim;
+
+/// <summary>A connection to the simulator. Safe to call from any thread.</summary>
+public interface ISimLink : IAsyncDisposable
+{
+    /// <summary>Everything the sim reports, in order. Completes when the connection ends.</summary>
+    ChannelReader<SimMessage> Messages { get; }
+
+    /// <summary>
+    /// Queues a command and returns its packet ID once it has been sent. Rejections arrive
+    /// later, as a <see cref="SimException"/> with the same packet ID.
+    /// </summary>
+    /// <exception cref="SimDisconnectedException">The sim is no longer there.</exception>
+    Task<uint> SendAsync(SimCommand command);
+}
+
+public sealed class SimDisconnectedException(string message) : Exception(message);
+
+public enum WeatherMode { Theme = 0, RealWorld = 1, Custom = 2, Global = 3 }
+
+public abstract record SimCommand
+{
+    public sealed record SetModeCustom : SimCommand;
+
+    public sealed record SetModeGlobal : SimCommand;
+
+    /// <summary>How fast the sim changes weather by itself; 0 stops it.</summary>
+    public sealed record SetDynamicUpdateRate(uint Rate) : SimCommand;
+
+    public sealed record CreateStation(string Id, string Name, double LatitudeDeg, double LongitudeDeg, double AltitudeM) : SimCommand;
+
+    public sealed record RemoveStation(string Id) : SimCommand;
+
+    /// <param name="CloudMergeSeconds">Merges clouds only, and only in custom mode.</param>
+    public sealed record SetObservation(uint CloudMergeSeconds, string Text) : SimCommand;
+
+    public sealed record RequestStation(uint RequestId, string Id) : SimCommand;
+
+    public sealed record RequestNearestStation(uint RequestId, double LatitudeDeg, double LongitudeDeg) : SimCommand;
+
+    public sealed record RequestInterpolated(uint RequestId, double LatitudeDeg, double LongitudeDeg, double AltitudeM) : SimCommand;
+
+    /// <summary>Prints a line at the top of the sim window.</summary>
+    public sealed record ShowText(double Seconds, string Text) : SimCommand;
+
+    /// <summary>Reports every rendered frame, so stutters can be measured.</summary>
+    public sealed record SubscribeFrames : SimCommand;
+}
+
+public abstract record SimMessage;
+
+public sealed record SimOpened(string Application, Version Version) : SimMessage;
+
+/// <param name="Cause">The command that was rejected, when it is recent enough to be remembered.</param>
+public sealed record SimException(uint Code, uint PacketId, uint ParameterIndex, SimCommand? Cause) : SimMessage
+{
+    public string Name => Code switch
+    {
+        13 => "WEATHER_INVALID_PORT",
+        14 => "WEATHER_INVALID_METAR",
+        15 => "WEATHER_UNABLE_TO_GET_OBSERVATION",
+        16 => "WEATHER_UNABLE_TO_CREATE_STATION",
+        17 => "WEATHER_UNABLE_TO_REMOVE_STATION",
+        _ => $"exception {Code}",
+    };
+}
+
+public sealed record WeatherModeChanged(WeatherMode Mode) : SimMessage;
+
+public sealed record ObservationReceived(uint RequestId, string Text) : SimMessage;
+
+/// <param name="Timestamp">From <see cref="System.Diagnostics.Stopwatch.GetTimestamp"/>.</param>
+public sealed record FrameRendered(long Timestamp) : SimMessage;
+
+public sealed record AircraftState(
+    double LatitudeDeg,
+    double LongitudeDeg,
+    double AltitudeM,
+    double GroundAltitudeM,
+    double AmbientWindMps,
+    double AmbientWindFromRad,
+    double AmbientTemperatureK,
+    double SeaLevelPressurePa) : SimMessage;
