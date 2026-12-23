@@ -1,0 +1,275 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Text;
+using System.Threading.Channels;
+using Wx.Core;
+
+namespace Wx.Sim;
+
+/// <summary>
+/// The real sim, through WxBridge.dll. One background thread owns the SimConnect handle:
+/// it sends queued commands and pumps incoming messages.
+/// </summary>
+public sealed class SimConnectLink : ISimLink
+{
+    // SimConnect reports "nothing waiting" and most failures alike as E_FAIL.
+    private const int NothingWaiting = unchecked((int)0x80004005);
+    private const int RememberedPackets = 1024;
+    private const uint UserStateId = 1;
+    private const uint StationRequestId = 2;
+    private const uint WeatherModeEventId = 1;
+    private const uint FrameEventId = 2;
+
+    private static readonly (string Name, string Unit)[] UserVariables =
+    [
+        ("PLANE LATITUDE", "degrees"),
+        ("PLANE LONGITUDE", "degrees"),
+        ("PLANE ALTITUDE", "meters"),
+        ("GROUND ALTITUDE", "meters"),
+        ("AMBIENT WIND VELOCITY", "knots"),
+        ("AMBIENT WIND DIRECTION", "degrees"),
+        ("AMBIENT TEMPERATURE", "celsius"),
+        ("SEA LEVEL PRESSURE", "millibars"),
+    ];
+
+    private readonly Channel<SimMessage> messages = Channel.CreateUnbounded<SimMessage>(new UnboundedChannelOptions { SingleWriter = true });
+    private readonly ConcurrentQueue<(SimCommand Command, TaskCompletionSource<uint> Sent)> queue = new();
+    private readonly Dictionary<uint, SimCommand> recent = [];
+    private readonly Queue<uint> recentOrder = new();
+    private readonly AutoResetEvent simSignal = new(false);
+    private readonly AutoResetEvent queueSignal = new(false);
+    private readonly TaskCompletionSource connected = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly Thread thread;
+    private readonly string clientName;
+    private readonly Lock gate = new();
+    private volatile bool stopping;
+    private bool ended;
+    private nint handle;
+
+    private SimConnectLink(string clientName)
+    {
+        this.clientName = clientName;
+        thread = new Thread(Run) { IsBackground = true, Name = "SimConnect" };
+    }
+
+    public ChannelReader<SimMessage> Messages => messages.Reader;
+
+    /// <exception cref="SimDisconnectedException">P3D is not running or refused the connection.</exception>
+    /// <exception cref="DllNotFoundException">WxBridge.dll was not built.</exception>
+    public static async Task<SimConnectLink> ConnectAsync(string clientName)
+    {
+        var link = new SimConnectLink(clientName);
+        link.thread.Start();
+        await link.connected.Task.ConfigureAwait(false);
+        return link;
+    }
+
+    public Task<uint> SendAsync(SimCommand command)
+    {
+        var sent = new TaskCompletionSource<uint>(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (gate)
+        {
+            if (ended)
+            {
+                return Task.FromException<uint>(new SimDisconnectedException("The sim connection has ended."));
+            }
+
+            queue.Enqueue((command, sent));
+        }
+
+        queueSignal.Set();
+        return sent.Task;
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        stopping = true;
+        queueSignal.Set();
+        return new ValueTask(Task.Run(thread.Join));
+    }
+
+    private void Run()
+    {
+        try
+        {
+            var result = NativeMethods.WxOpen(clientName, simSignal.SafeWaitHandle, out handle);
+            if (result < 0)
+            {
+                throw new SimDisconnectedException($"Could not connect to Prepar3D (0x{result:X8}). Is it running?");
+            }
+
+            Subscribe();
+            connected.SetResult();
+            WaitHandle[] signals = [simSignal, queueSignal];
+            while (!stopping)
+            {
+                SendQueued();
+                if (!PumpMessages())
+                {
+                    break;
+                }
+
+                // The timeout is a safety net in case a signal is ever missed.
+                WaitHandle.WaitAny(signals, 250);
+            }
+
+            // Let commands queued just before disposal, such as cleanup, reach the sim.
+            if (stopping)
+            {
+                SendQueued();
+            }
+        }
+        catch (Exception exception)
+        {
+            connected.TrySetException(exception);
+        }
+        finally
+        {
+            End();
+        }
+    }
+
+    private void Subscribe()
+    {
+        foreach (var (name, unit) in UserVariables)
+        {
+            Check(NativeMethods.WxDefineDouble(handle, UserStateId, name, unit));
+        }
+
+        Check(NativeMethods.WxRequestUserDataEverySecond(handle, UserStateId, UserStateId));
+        Check(NativeMethods.WxSubscribeSystemEvent(handle, WeatherModeEventId, "WeatherModeChanged"));
+    }
+
+    private void SendQueued()
+    {
+        while (queue.TryDequeue(out var item))
+        {
+            try
+            {
+                Check(Send(item.Command));
+                Check(NativeMethods.WxGetLastPacketId(handle, out var packetId));
+                Remember(packetId, item.Command);
+                item.Sent.SetResult(packetId);
+            }
+            catch (SimDisconnectedException exception)
+            {
+                item.Sent.SetException(exception);
+            }
+        }
+    }
+
+    private int Send(SimCommand command) => command switch
+    {
+        SimCommand.SetModeCustom => NativeMethods.WxSetModeCustom(handle),
+        SimCommand.SetModeGlobal => NativeMethods.WxSetModeGlobal(handle),
+        SimCommand.SetDynamicUpdateRate c => NativeMethods.WxSetDynamicUpdateRate(handle, c.Rate),
+        SimCommand.CreateStation c => NativeMethods.WxCreateStation(handle, StationRequestId, c.Id, c.Name, (float)c.LatitudeDeg, (float)c.LongitudeDeg, Feet(c.AltitudeM)),
+        SimCommand.RemoveStation c => NativeMethods.WxRemoveStation(handle, StationRequestId, c.Id),
+        SimCommand.SetObservation c => NativeMethods.WxSetObservation(handle, c.CloudMergeSeconds, c.Text),
+        SimCommand.RequestStation c => NativeMethods.WxRequestObservationAtStation(handle, c.RequestId, c.Id),
+        SimCommand.RequestNearestStation c => NativeMethods.WxRequestObservationAtNearestStation(handle, c.RequestId, (float)c.LatitudeDeg, (float)c.LongitudeDeg),
+        SimCommand.RequestInterpolated c => NativeMethods.WxRequestInterpolatedObservation(handle, c.RequestId, (float)c.LatitudeDeg, (float)c.LongitudeDeg, Feet(c.AltitudeM)),
+        SimCommand.SubscribeFrames => NativeMethods.WxSubscribeSystemEvent(handle, FrameEventId, "Frame"),
+        _ => throw new ArgumentOutOfRangeException(nameof(command), command, "Unknown command"),
+    };
+
+    /// <summary>The header does not state the unit. Feet is assumed until the probe's elevation check settles it.</summary>
+    private static float Feet(double metres) => (float)(metres / Units.MetresPerFoot);
+
+    /// <returns>False once the sim has gone.</returns>
+    private unsafe bool PumpMessages()
+    {
+        while (true)
+        {
+            var result = NativeMethods.WxGetNextMessage(handle, out var native);
+            if (result < 0)
+            {
+                return result == NothingWaiting;
+            }
+
+            switch (native.Kind)
+            {
+                case NativeMessageKind.Quit:
+                    return false;
+                case NativeMessageKind.Open:
+                    messages.Writer.TryWrite(new SimOpened(
+                        Text(native),
+                        new Version((int)native.Version[0], (int)native.Version[1], (int)native.Version[2], (int)native.Version[3])));
+                    break;
+                case NativeMessageKind.Exception:
+                    messages.Writer.TryWrite(new SimException(native.Value, native.SendId, native.Index, recent.GetValueOrDefault(native.SendId)));
+                    break;
+                case NativeMessageKind.Event when native.Id == WeatherModeEventId:
+                    messages.Writer.TryWrite(new WeatherModeChanged((WeatherMode)native.Value));
+                    break;
+                case NativeMessageKind.Event when native.Id == FrameEventId:
+                    messages.Writer.TryWrite(new FrameRendered(Stopwatch.GetTimestamp()));
+                    break;
+                case NativeMessageKind.Observation:
+                    messages.Writer.TryWrite(new ObservationReceived(native.Id, Text(native)));
+                    break;
+                case NativeMessageKind.UserData when native.DoubleCount == UserVariables.Length:
+                    messages.Writer.TryWrite(ToAircraftState(native));
+                    break;
+            }
+        }
+    }
+
+    private static unsafe string Text(in NativeMessage native) => Encoding.Latin1.GetString(native.Text, (int)native.TextLength);
+
+    private static unsafe AircraftState ToAircraftState(in NativeMessage native)
+    {
+        var values = new double[UserVariables.Length];
+        new ReadOnlySpan<byte>(native.Doubles, values.Length * sizeof(double))
+            .CopyTo(System.Runtime.InteropServices.MemoryMarshal.AsBytes(values.AsSpan()));
+        return new AircraftState(
+            values[0],
+            values[1],
+            values[2],
+            values[3],
+            values[4] * Units.MpsPerKnot,
+            Units.DegreesToRadians(values[5]),
+            values[6] + Units.ZeroCelsiusK,
+            values[7] * Units.PascalsPerHectopascal);
+    }
+
+    private void Remember(uint packetId, SimCommand command)
+    {
+        recent[packetId] = command;
+        recentOrder.Enqueue(packetId);
+        if (recentOrder.Count > RememberedPackets)
+        {
+            recent.Remove(recentOrder.Dequeue());
+        }
+    }
+
+    private void End()
+    {
+        if (handle != 0)
+        {
+            _ = NativeMethods.WxClose(handle);
+            handle = 0;
+        }
+
+        lock (gate)
+        {
+            ended = true;
+        }
+
+        while (queue.TryDequeue(out var item))
+        {
+            item.Sent.SetException(new SimDisconnectedException("The sim connection has ended."));
+        }
+
+        messages.Writer.TryComplete();
+        simSignal.Dispose();
+    }
+
+    private static void Check(int result)
+    {
+        if (result < 0)
+        {
+            throw new SimDisconnectedException($"SimConnect call failed (0x{result:X8}).");
+        }
+    }
+}
