@@ -129,7 +129,7 @@ public sealed class GfsSourceTests : IDisposable
     private void Publish(string path, string sample)
     {
         var bytes = GribTests.Read(sample);
-        string[] names = ["PRMSL:mean sea level", "HGT:250 mb", "TMP:250 mb", "RH:250 mb", "UGRD:250 mb", "VGRD:250 mb", "UGRD:10 m above ground", "VGRD:10 m above ground"];
+        string[] names = ["PRMSL:mean sea level", "HGT:250 mb", "TMP:250 mb", "RH:250 mb", "TCDC:250 mb", "UGRD:250 mb", "VGRD:250 mb", "UGRD:10 m above ground", "VGRD:10 m above ground"];
         using var file = new MemoryStream();
         var index = new StringBuilder();
         var position = 0;

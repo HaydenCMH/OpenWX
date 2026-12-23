@@ -3,7 +3,7 @@ using System.Buffers.Binary;
 namespace Wx.Core;
 
 /// <summary>What a GRIB message holds. Only the ones we use have a name.</summary>
-public enum GribVariable { Unknown, TemperatureK, RelativeHumidityPercent, WindUMps, WindVMps, SeaLevelPressurePa, HeightM }
+public enum GribVariable { Unknown, TemperatureK, RelativeHumidityPercent, WindUMps, WindVMps, SeaLevelPressurePa, HeightM, CloudCoverPercent }
 
 public enum GribSurface { Unknown, SeaLevel, Pressure, AboveGround }
 
@@ -116,6 +116,7 @@ public static class GribDecoder
         (0, 2, 3) => GribVariable.WindVMps,
         (0, 3, 1) => GribVariable.SeaLevelPressurePa,
         (0, 3, 5) => GribVariable.HeightM,
+        (0, 6, 1) => GribVariable.CloudCoverPercent,
         _ => GribVariable.Unknown,
     };
 
