@@ -47,6 +47,9 @@ internal static unsafe partial class NativeMethods
     [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
     public static partial int WxSubscribeSystemEvent(nint handle, uint eventId, string eventName);
 
+    [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int WxShowText(nint handle, float seconds, string text);
+
     [LibraryImport(Library)]
     public static partial int WxSetModeCustom(nint handle);
 

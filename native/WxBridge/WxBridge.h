@@ -44,6 +44,8 @@ WXAPI WxDefineDouble(void* handle, uint32_t definitionId, const char* variable, 
 WXAPI WxRequestUserDataEverySecond(void* handle, uint32_t requestId, uint32_t definitionId);
 WXAPI WxSubscribeSystemEvent(void* handle, uint32_t eventId, const char* eventName);
 
+WXAPI WxShowText(void* handle, float seconds, const char* text);
+
 WXAPI WxSetModeCustom(void* handle);
 WXAPI WxSetModeGlobal(void* handle);
 WXAPI WxSetDynamicUpdateRate(void* handle, uint32_t rate);

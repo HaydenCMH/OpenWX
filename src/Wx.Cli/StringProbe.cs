@@ -144,6 +144,13 @@ internal sealed class StringProbe(ProbeSession session, ProbeReport report, Time
             return;
         }
 
+        var sent = ObservationDecoder.Decode(text);
+        if (sent.Unrecognised.Count > 0)
+        {
+            report.Line("NOT REJECTED: the sim took an invalid string without an exception");
+            return;
+        }
+
         var decoded = ObservationDecoder.Decode(read);
         report.Line($"elevation read back: {decoded.ElevationM?.ToString("F0") ?? "none"} (sent {SentElevationM:F0} m)");
         if (decoded.Unrecognised.Count > 0)
@@ -151,7 +158,7 @@ internal sealed class StringProbe(ProbeSession session, ProbeReport report, Time
             report.Line($"NOT UNDERSTOOD: {string.Join(' ', decoded.Unrecognised)}");
         }
 
-        var differences = ObservationComparer.Compare(ObservationDecoder.Decode(text).Observation, decoded.Observation);
+        var differences = ObservationComparer.Compare(sent.Observation, decoded.Observation);
         report.Line(differences.Count == 0 ? "MATCH" : "DIFFERENT");
         foreach (var difference in differences)
         {

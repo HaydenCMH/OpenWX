@@ -26,9 +26,11 @@ public sealed record SurfaceWind(
     double? VariableToRad = null);
 
 /// <summary>A winds-aloft group of the <c>&amp;A</c> form, which carries turbulence and shear.</summary>
+/// <param name="AltitudeM">Above the station's elevation, not sea level.</param>
 public sealed record TurbulentWindLayer(double AltitudeM, WindVector Wind, Turbulence Turbulence, WindShear Shear);
 
 /// <summary>A winds-aloft group of the <c>@@@</c> form, which carries temperature.</summary>
+/// <param name="TopAltitudeM">Above sea level.</param>
 public sealed record AloftLayer(double TopAltitudeM, double TemperatureK, WindVector Wind);
 
 public sealed record VisibilityLayer(double VisibilityM, double? BaseM = null, double? DepthM = null);
@@ -44,6 +46,7 @@ public sealed record CloudLayer(
     double PrecipitationBaseM = 0,
     Icing Icing = Icing.None);
 
+/// <param name="AltitudeM">Above the station's elevation, not sea level.</param>
 public sealed record TemperatureLayer(double TemperatureK, double DewPointK, double? AltitudeM = null);
 
 /// <summary>Weather at one P3D station, in SI units. Null or empty means "not stated".</summary>

@@ -8,8 +8,9 @@ Run twice, once per cloud setting, on the same flight.
 
 - **Location:** any airport in open terrain, daytime, parked on the runway. The outside view should show the horizon.
 - **Settings:** close other weather add-ons. First run with volumetric clouds off, second with them on. Note whether Enhanced Atmospherics is on.
-- **Command:** `wxctl probe clouds --label legacy`, then `wxctl probe clouds --label volumetric`. Keep the sim window in front and unpaused. Each run takes about 3 minutes.
-- **Look for:** the console prints what to look for at each 20-second step. Look west during "Overcast at the 3 western stations only". Note:
-  1. Can you see overcast to the west and scattered cumulus overhead at the same time?
-  2. Do clouds flicker, pop or redraw when the same strings are sent again, or when only the wind changes?
-  3. Is the 60-second merge gradual, or a sudden swap?
+- **Command:** `wxctl probe clouds --label legacy`, then `wxctl probe clouds --label volumetric`. Keep the sim window in front and unpaused. Each run takes about 75 seconds.
+- **Look for:** the top of the sim window names each step and what to watch. Note:
+  1. Does the sky go clear, then solid overcast, then clear again? At once or gradually?
+  2. Do clouds flicker or redraw when the same overcast is sent again, or when only the wind changes?
+  3. Is the 15-second merge gradual, or a sudden swap?
+  4. In the last step, looking west: is there cloud there with clear sky overhead?

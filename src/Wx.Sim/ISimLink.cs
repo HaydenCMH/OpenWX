@@ -42,6 +42,9 @@ public abstract record SimCommand
 
     public sealed record RequestInterpolated(uint RequestId, double LatitudeDeg, double LongitudeDeg, double AltitudeM) : SimCommand;
 
+    /// <summary>Prints a line at the top of the sim window.</summary>
+    public sealed record ShowText(double Seconds, string Text) : SimCommand;
+
     /// <summary>Reports every rendered frame, so stutters can be measured.</summary>
     public sealed record SubscribeFrames : SimCommand;
 }

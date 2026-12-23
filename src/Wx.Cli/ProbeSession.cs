@@ -63,8 +63,11 @@ internal sealed class ProbeSession(ISimLink link, TimeSpan settle)
     {
         var packetId = await link.SendAsync(command);
         await Task.Delay(settle);
-        return [.. exceptions.Where(e => e.PacketId == packetId)];
+        return ExceptionsFor([packetId]);
     }
+
+    public IReadOnlyList<SimException> ExceptionsFor(IReadOnlyCollection<uint> packetIds) =>
+        [.. exceptions.Where(e => packetIds.Contains(e.PacketId))];
 
     /// <summary>Asks for an observation. Null if the sim did not answer.</summary>
     public async Task<string?> ReadAsync(Func<uint, SimCommand> request)
@@ -77,6 +80,6 @@ internal sealed class ProbeSession(ISimLink link, TimeSpan settle)
         return finished == answer.Task ? await answer.Task : null;
     }
 
-    /// <summary>Sends without waiting, for timing-sensitive bursts.</summary>
-    public Task PostAsync(SimCommand command) => link.SendAsync(command);
+    /// <summary>Sends without waiting for a reaction. Check <see cref="ExceptionsFor"/> later.</summary>
+    public Task<uint> PostAsync(SimCommand command) => link.SendAsync(command);
 }

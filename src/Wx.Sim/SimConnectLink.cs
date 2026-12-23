@@ -163,18 +163,16 @@ public sealed class SimConnectLink : ISimLink
         SimCommand.SetModeCustom => NativeMethods.WxSetModeCustom(handle),
         SimCommand.SetModeGlobal => NativeMethods.WxSetModeGlobal(handle),
         SimCommand.SetDynamicUpdateRate c => NativeMethods.WxSetDynamicUpdateRate(handle, c.Rate),
-        SimCommand.CreateStation c => NativeMethods.WxCreateStation(handle, StationRequestId, c.Id, c.Name, (float)c.LatitudeDeg, (float)c.LongitudeDeg, Feet(c.AltitudeM)),
+        SimCommand.CreateStation c => NativeMethods.WxCreateStation(handle, StationRequestId, c.Id, c.Name, (float)c.LatitudeDeg, (float)c.LongitudeDeg, (float)c.AltitudeM),
         SimCommand.RemoveStation c => NativeMethods.WxRemoveStation(handle, StationRequestId, c.Id),
         SimCommand.SetObservation c => NativeMethods.WxSetObservation(handle, c.CloudMergeSeconds, c.Text),
         SimCommand.RequestStation c => NativeMethods.WxRequestObservationAtStation(handle, c.RequestId, c.Id),
         SimCommand.RequestNearestStation c => NativeMethods.WxRequestObservationAtNearestStation(handle, c.RequestId, (float)c.LatitudeDeg, (float)c.LongitudeDeg),
-        SimCommand.RequestInterpolated c => NativeMethods.WxRequestInterpolatedObservation(handle, c.RequestId, (float)c.LatitudeDeg, (float)c.LongitudeDeg, Feet(c.AltitudeM)),
+        SimCommand.RequestInterpolated c => NativeMethods.WxRequestInterpolatedObservation(handle, c.RequestId, (float)c.LatitudeDeg, (float)c.LongitudeDeg, (float)c.AltitudeM),
+        SimCommand.ShowText c => NativeMethods.WxShowText(handle, (float)c.Seconds, c.Text),
         SimCommand.SubscribeFrames => NativeMethods.WxSubscribeSystemEvent(handle, FrameEventId, "Frame"),
         _ => throw new ArgumentOutOfRangeException(nameof(command), command, "Unknown command"),
     };
-
-    /// <summary>The header does not state the unit. Feet is assumed until the probe's elevation check settles it.</summary>
-    private static float Feet(double metres) => (float)(metres / Units.MetresPerFoot);
 
     /// <returns>False once the sim has gone.</returns>
     private unsafe bool PumpMessages()

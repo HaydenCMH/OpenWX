@@ -3,7 +3,7 @@ using Wx.Sim;
 
 const string Usage = """
     wxctl probe strings [--out DIR]                 Inject test strings, read them back, show the differences (about 2 minutes)
-    wxctl probe clouds --label NAME [--out DIR]     Change clouds step by step and measure stutter (about 3 minutes)
+    wxctl probe clouds --label NAME [--out DIR]     Change clouds step by step and measure stutter (about 75 seconds)
 
     Both need Prepar3D running with a flight loaded, and both replace the sim's current weather.
     NAME describes the sim's cloud setting, such as legacy or volumetric.

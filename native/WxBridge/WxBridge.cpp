@@ -104,6 +104,11 @@ WXAPI WxSubscribeSystemEvent(void* handle, uint32_t eventId, const char* eventNa
     return SimConnect_SubscribeToSystemEvent(handle, eventId, eventName);
 }
 
+WXAPI WxShowText(void* handle, float seconds, const char* text)
+{
+    return SimConnect_Text(handle, SIMCONNECT_TEXT_TYPE_PRINT_WHITE, seconds, 0, static_cast<DWORD>(strlen(text) + 1), const_cast<char*>(text));
+}
+
 WXAPI WxSetModeCustom(void* handle) { return SimConnect_WeatherSetModeCustom(handle); }
 WXAPI WxSetModeGlobal(void* handle) { return SimConnect_WeatherSetModeGlobal(handle); }
 

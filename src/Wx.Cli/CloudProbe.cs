@@ -1,42 +1,54 @@
 using System.Diagnostics;
+using Wx.Core;
 using Wx.Sim;
 
 namespace Wx.Cli;
 
 /// <summary>
-/// Gives a grid of stations contrasting skies, then changes them step by step. Frame gaps
-/// measure stutter; the person at the sim judges what the sky looks like.
+/// Gives a grid of stations contrasting skies, then changes them step by step. Read-back
+/// proves the stations took the change, frame gaps measure stutter, and the person at the
+/// sim judges what the sky looks like.
 /// </summary>
 internal sealed class CloudProbe(ProbeSession session, ProbeReport report, TimeSpan second)
 {
     private const double SpacingNm = 30;
-    private const string FewClouds = "2CU040&CU000RNVN000N";
+    private const string Clear = "CLR";
     private const string Overcast = "8ST030&ST000FNVN000N";
+    private const int Centre = 4;
+    private const int West = 3;
 
     public async Task RunAsync()
     {
         var home = session.Aircraft;
         var stations = Grid(home.LatitudeDeg, home.LongitudeDeg);
-        await session.SendAsync(new SimCommand.SubscribeFrames());
-        await MeasureAsync("Baseline, no changes", "nothing should change", []);
-        await session.SendAsync(new SimCommand.SetModeCustom());
-        await session.SendAsync(new SimCommand.SetDynamicUpdateRate(0));
+        var nearest = await session.ReadAsync(id => new SimCommand.RequestNearestStation(id, home.LatitudeDeg, home.LongitudeDeg));
+        report.Line($"nearest station before the probe: {nearest ?? "no answer"}");
+        ShowExceptions("subscribe to frames", await session.SendAsync(new SimCommand.SubscribeFrames()));
+        await StepAsync("Baseline", "nothing should change", 5, []);
+        ShowExceptions("set custom mode", await session.SendAsync(new SimCommand.SetModeCustom()));
+        ShowExceptions("stop dynamic weather", await session.SendAsync(new SimCommand.SetDynamicUpdateRate(0)));
         try
         {
+            var created = new List<uint>();
             foreach (var (id, latitudeDeg, longitudeDeg) in stations)
             {
-                await session.PostAsync(new SimCommand.CreateStation(id, "Wx probe", latitudeDeg, longitudeDeg, home.GroundAltitudeM));
+                created.Add(await session.PostAsync(
+                    new SimCommand.CreateStation(id, "Wx probe", latitudeDeg, longitudeDeg, home.GroundAltitudeM)));
             }
 
-            await MeasureAsync("Few clouds at all 9 stations", "an even sky of scattered cumulus in every direction", All(FewClouds, "27010KT"));
-            await MeasureAsync("Same strings sent again", "no redraw, flicker or pop", All(FewClouds, "27010KT"));
-            await MeasureAsync("Only the wind changed", "no redraw, flicker or pop", All(FewClouds, "28014KT"));
-            await MeasureAsync(
-                "Overcast at the 3 western stations only",
-                "overcast to the west, scattered cumulus overhead and to the east; note hard edges, missing clouds or one sky everywhere",
-                [.. stations.Select((s, i) => Observation(s.Id, i % 3 == 0 ? Overcast : FewClouds, "28014KT"))]);
-            await MeasureAsync("Overcast everywhere, clouds merged over 60 s", "whether the change is gradual or sudden", All(Overcast, "28014KT", 60));
-            await MeasureAsync("Few clouds everywhere, no merge time", "whether the change is gradual or sudden", All(FewClouds, "28014KT"));
+            // The first step gives any creation exceptions time to arrive.
+            await StepAsync("Clear sky", "do all clouds go?", 8, All(Clear));
+            ShowExceptions("create stations", session.ExceptionsFor(created));
+            await StepAsync("Overcast, no merge time", "does solid cloud appear, at once or slowly?", 10, All(Overcast));
+            await StepAsync("Same overcast sent again", "does anything flicker or redraw?", 6, All(Overcast));
+            await StepAsync("Only the wind changed", "does anything flicker or redraw?", 6, All(Overcast, "28014KT"));
+            await StepAsync("Clear sky, no merge time", "does it clear, at once or slowly?", 8, All(Clear));
+            await StepAsync("Overcast, merged over 15 s", "is the change gradual?", 20, All(Overcast, mergeSeconds: 15));
+            await StepAsync(
+                "Overcast to the WEST only",
+                "look west: cloud there, clear overhead?",
+                12,
+                [.. stations.Select((s, i) => Observation(s.Id, i % 3 == 0 ? Overcast : Clear))]);
         }
         finally
         {
@@ -44,13 +56,38 @@ internal sealed class CloudProbe(ProbeSession session, ProbeReport report, TimeS
             {
                 await session.PostAsync(new SimCommand.RemoveStation(id));
             }
+
+            await session.PostAsync(new SimCommand.ShowText(10, "Wx probe finished"));
         }
 
-        IReadOnlyList<SimCommand> All(string clouds, string wind, uint mergeSeconds = 0) =>
+        IReadOnlyList<SimCommand> All(string clouds, string wind = "27010KT", uint mergeSeconds = 0) =>
             [.. stations.Select(s => Observation(s.Id, clouds, wind, mergeSeconds))];
+
+        async Task StepAsync(string name, string question, int seconds, IReadOnlyList<SimCommand> commands)
+        {
+            report.Heading(name);
+            report.Line($"look for: {question}");
+            await session.PostAsync(new SimCommand.ShowText(seconds, $"Wx probe: {name} - {question}"));
+            var start = Stopwatch.GetTimestamp();
+            var packetIds = new List<uint>();
+            foreach (var command in commands)
+            {
+                packetIds.Add(await session.PostAsync(command));
+            }
+
+            await Task.Delay(second * seconds);
+            ReportFrames(start);
+            if (commands.Count > 0)
+            {
+                ShowExceptions("result", session.ExceptionsFor(packetIds));
+                await ShowReadBackAsync("overhead", id => new SimCommand.RequestStation(id, stations[Centre].Id));
+                await ShowReadBackAsync("west", id => new SimCommand.RequestStation(id, stations[West].Id));
+                await ShowReadBackAsync("interpolated here", id => new SimCommand.RequestInterpolated(id, home.LatitudeDeg, home.LongitudeDeg, home.AltitudeM));
+            }
+        }
     }
 
-    private static SimCommand Observation(string id, string clouds, string wind, uint mergeSeconds = 0) =>
+    private static SimCommand Observation(string id, string clouds, string wind = "27010KT", uint mergeSeconds = 0) =>
         new SimCommand.SetObservation(mergeSeconds, $"{id} 000000Z {wind} 50KM {clouds} 15/05 A2992");
 
     /// <summary>Three rows of three, west to east, with the aircraft in the middle.</summary>
@@ -64,23 +101,20 @@ internal sealed class CloudProbe(ProbeSession session, ProbeReport report, TimeS
             stations.Add((
                 $"QWX{(char)('A' + i)}",
                 latitudeDeg + (northNm / 60),
-                longitudeDeg + (eastNm / 60 / Math.Cos(latitudeDeg * Math.PI / 180))));
+                longitudeDeg + (eastNm / 60 / Math.Cos(Units.DegreesToRadians(latitudeDeg)))));
         }
 
         return stations;
     }
 
-    private async Task MeasureAsync(string name, string lookFor, IReadOnlyList<SimCommand> commands)
-    {
-        report.Heading(name);
-        report.Line($"look for: {lookFor}");
-        var start = Stopwatch.GetTimestamp();
-        foreach (var command in commands)
-        {
-            await session.PostAsync(command);
-        }
+    private async Task ShowReadBackAsync(string label, Func<uint, SimCommand> request) =>
+        report.Line($"{label}: {await session.ReadAsync(request) ?? "no answer"}");
 
-        await Task.Delay(second * 20);
+    private void ShowExceptions(string action, IReadOnlyList<SimException> exceptions) =>
+        report.Line($"{action}: {(exceptions.Count == 0 ? "no exceptions" : string.Join(", ", exceptions.Select(e => e.Name)))}");
+
+    private void ReportFrames(long start)
+    {
         var frames = session.Frames.Where(f => f >= start).ToArray();
         if (frames.Length < 2)
         {

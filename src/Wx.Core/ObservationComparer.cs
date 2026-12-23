@@ -46,7 +46,10 @@ public static class ObservationComparer
             Check($"{name} base (m)", a.BaseM, b.BaseM, AltitudeToleranceM);
             Same(name, a with { BaseM = 0, PrecipitationBaseM = 0 }, b with { BaseM = 0, PrecipitationBaseM = 0 });
         });
-        Each("temperature", sent.Temperatures, read.Temperatures, (name, a, b) =>
+
+        // The sim derives extra temperature layers from winds aloft, so compare only the surface one then.
+        var readTemperatures = sent.Aloft.Count > 0 ? [.. read.Temperatures.Take(sent.Temperatures.Count)] : read.Temperatures;
+        Each("temperature", sent.Temperatures, readTemperatures, (name, a, b) =>
         {
             Check($"{name} (K)", a.TemperatureK, b.TemperatureK, TemperatureToleranceK);
             Check($"{name} dew point (K)", a.DewPointK, b.DewPointK, TemperatureToleranceK);
