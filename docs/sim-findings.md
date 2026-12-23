@@ -194,8 +194,13 @@ Seen in window captures (about 20:30-20:45Z), nine stations 10 NM apart, aircraf
   | `CU057` | 4,760 | 16,000 and 17,000 (in the picture from 17,500 the highest heaps are about level with the aircraft) | 11,200-12,200 |
   | `CB057` | 4,760 | 26,000 and 28,000 (pictures: in cloud at 17,500, above it at 30,000) | 21,200-23,200 |
 
-  - Top shape `F`, `R` or `A` on `ST`, `F` or `R` on `CU`, and 5 instead of 8 oktas of `ST` made no difference at these heights. Thin `CU` was not tried.
+  - Top shape `F`, `R` or `A` on `ST`, `F` or `R` on `CU`, and 5 instead of 8 oktas of `ST` made no difference at these heights.
   - `AMBIENT IN CLOUD` was 0 in all 16 `CLR` checks, but for `ST020` it stayed 1 up to 8,500 ft, where pictures show the deck well below. For `CI057` it also stayed 1 too long. So it can read too high, and the `ST100`, `CU` and `CB` figures, which rest on it, may be somewhat too large.
+- **Thin `CU` is as tall as solid `CU`, and its base is drawn too high.** Same place and method, `40KM`, `2CU040` and `4CU040`, base 3,060 ft above the airport, pictures from 4,500, 7,000, 10,000, 13,000 and 16,000 ft with the aircraft level, one place and heading.
+  - Tops: `2CU` still rises above the horizon from 13,000 ft and is level with it or just below from 16,000 ft. `4CU` is cloud all round at 13,000 ft and below the horizon from 16,000 ft. So both are 10,000-13,000 ft thick: towers, not fair-weather cloud. Top shape `F` gave the same pictures as `R`.
+  - Base: from 4,500 ft the undersides of both are still overhead, 1,400 ft or more above the base we sent. From 7,000 ft the nearest `2CU` reaches a little below the horizon. `4ST040` had the aircraft in cloud at 4,500 ft.
+  - `4ST040` is no substitute for `4CU`: from 10,000 ft it is a nearly solid deck.
+  - `AMBIENT IN CLOUD` was 1 for `2CU` at 13,000 and 16,000 ft with the aircraft in clear air. Do not use it for thin cloud.
 - **The `000` in a cloud group is a number, but not the tops.** `ST010`, `100`, `300` and `999` read back as `001`, `010`, `030` and `098`. Pictures from 8,500, 17,500 and 30,000 ft showed no change in the cloud. It may be the `fCloudDeviation` of the PDK's `CloudLayer`, which has a separate `fCloudTops`. We keep sending `000`.
 - **`WeatherRequestCloudState` is no use for measuring this.** It gave full cover from 0 to 8,500 ft for nearly every sky, `CLR` included.
 - A merge (5 s, watched for 20 s; 15 s, watched for 20 s) causes no redraw at all.
