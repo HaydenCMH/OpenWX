@@ -50,3 +50,11 @@ The engine is built to come back by itself, but only stand-ins have tried it: Cl
   4. Quit the sim and start it again. It says "The sim has closed", and later connects again.
   5. End the sim from Task Manager. It notices within about 10 seconds.
   6. Fly at 4x. The wind may change by up to 4 kt a second, and nothing should stutter.
+
+## Rain: from the air and with legacy clouds — waiting for the user
+
+On the ground with volumetric clouds, rain and snow were seen to fall on 2026-12-23.
+
+- **Location:** an airport reporting rain under two or more cloud layers.
+- **Command:** `wxctl run`, and with legacy clouds `wxctl run --depiction StationGrid`.
+- **Look for:** rain on the ground, while climbing between the layers, and none above the thickest one. Does a sky reported as overcast hide the sun?

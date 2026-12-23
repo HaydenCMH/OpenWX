@@ -32,7 +32,7 @@ from `wxctl probe`. "Read back" means the string from `WeatherRequestObservation
 
 ## Precipitation
 
-51 combinations at a test station 180 NM away, `QWXZ 000000Z 27010KT 5000NDV <conditions> 8ST020&ST000RNM<type>000N <temp> A2992`, at `05/03`, `00/-01` and `-05/-06`. From read-back only; nobody has looked at the sky.
+51 combinations at a test station 180 NM away, `QWXZ 000000Z 27010KT 5000NDV <conditions> 8ST020&ST000RNM<type>000N <temp> A2992`, at `05/03`, `00/-01` and `-05/-06`. From read-back only. What it looks like comes after.
 
 - **The cloud layer alone decides it.** Leaving the conditions out gave the same result as sending them.
 
@@ -45,6 +45,19 @@ from `wxctl probe`. "Read back" means the string from `WeatherRequestObservation
 
 - So send `R` for freezing rain, never `F`, which turns it into snow. Freezing rain reported at exactly 0 C shows as rain. Hail, ice pellets and drizzle can only be rain, and snow grains only snow.
 - Thunder comes from the `CB`: with no conditions sent, a `CB` without precipitation read back `TS`, and one with moderate rain `TSRA`.
+
+### What is drawn
+
+Aircraft on the runway at KMIE, 23:05-23:25Z, global mode, `CloudQuality=4`. Pairs of captures moments apart, counting the pixels that moved on the ground.
+
+- **Rain is drawn only if the lowest cloud layer has it.** `2CU031&CU000RNVN000N 6ST051&ST000RNVN000N 8ST064&ST000RNHR000N` read back `+RA`, with `AMBIENT PRECIP STATE` 4 and rate 3, but nothing fell: 0.01-0.08% moved, at 3,300 and 9,000 m visibility, and with rate `D` too.
+- The same sky with the rain in the lowest layer instead: 4.5%. A single layer with rain, at 3,000 or 6,400 ft: 2-6%.
+- Rain in all three layers is drawn as well (1.6 and 2.0%), and so is snow in two (4.5%). So we give it to the thickest layer and all below it.
+- **Read-back does not show this.** It says `+RA` either way.
+- Sent the way the engine does, a near-copy first, rain still falls (1.2-1.7%).
+- `10000NDV` gave a clear sky with unlimited visibility and no exception. The encoder uses `KM` from 10 km up, so it never sends that.
+- Open: the low sun ahead shone through `8ST069` over `6ST057` in most captures, with rain or without, though the first ones, with much the same sky, were grey. Perhaps gaps in the clouds.
+- Not looked at: rain seen from the air, between or above the layers, and with legacy clouds.
 
 ## Real METARs
 
