@@ -57,7 +57,7 @@ Aircraft on the runway at KMIE, 23:05-23:25Z, global mode, `CloudQuality=4`. Pai
 - Sent the way the engine does, a near-copy first, rain still falls (1.2-1.7%).
 - `10000NDV` gave a clear sky with unlimited visibility and no exception. The encoder uses `KM` from 10 km up, so it never sends that.
 - The sun shone through reported overcasts in these captures. That was the missing upper layers: see "Volumetric clouds".
-- Not looked at: rain seen from the air, between or above the layers, and with legacy clouds.
+- From the air, with volumetric clouds: see the climb under "Volumetric clouds". Not looked at: rain with legacy clouds.
 
 ## Real METARs
 
@@ -169,7 +169,19 @@ Seen in window captures (about 20:30-20:45Z), nine stations 10 NM apart, aircraf
   | `2CU018 8ST069`; `2ST018 8ST069`; `2CU018 6ST057 8ST069` | sun, shadows, blue sky with the thin layer only |
   | `2CU018` | the same as the row above |
 
-  Read-back lists every layer either way. So `SingleField` sends the ceiling as the lowest layer, with the cover of the thickest layer, and leaves out what is below it. `8ST057 8ST069` with rain, for `FEW009 BKN048 OVC060`, gave an overcast and falling rain. So did `8ST050` with a `CB` just above it. Not seen: skies from the air, above the lowest layer.
+  Read-back lists every layer either way. So `SingleField` sends the ceiling as the lowest layer, with the cover of the thickest layer, and leaves out what is below it. `8ST057 8ST069` with rain, for `FEW009 BKN048 OVC060`, gave an overcast and falling rain. So did `8ST050` with a `CB` just above it.
+- **Climb through that sky**, KMIE, 23:36-23:40Z, `wxctl run` live, `4950NDV 8ST057&ST000RNMR000N 8ST069&ST000RNMR000N`. The aircraft was held still at 17 heights and photographed at 15. Heights are above the airport (937 ft); `ST057` is 4,760 ft above it.
+
+  | Height, ft | Seen |
+  |---|---|
+  | 1,500 | runways through haze, no cloud at this level |
+  | 3,500 and 4,300 | pale haze, dark cloud above |
+  | 4,700 and 5,000 | going into cloud, haze still visible below |
+  | 5,500 to 6,500 | cloud all round, rain still falling |
+  | 8,000 to 12,000 | cloud all round, no rain seen |
+  | 15,000 to 20,000 | above a solid white deck, blue sky |
+
+  So the base is right. The tops are between 12,000 and 15,000 ft, a height P3D chose: we send none. No gap showed between the two layers, so whether the second is drawn is unknown. Held still, so this says nothing about flicker or stutter in flight.
 - A merge (5 s, watched for 20 s; 15 s, watched for 20 s) causes no redraw at all.
 - **Workaround, confirmed:** send a near-copy, wait, then send the real sky. `8ST040` then `8ST041` works with gaps of 0.2, 0.5, 1 and 3 s, but not in the same burst. For a clear sky, `1CI390` then `CLR` works with 0.2, 0.5 and 1 s.
   - Side effect: the first send draws the state before it, so an unrelated sky can flash up for the length of the gap. Two redraws also cost more: longest frame 83-90 ms.
