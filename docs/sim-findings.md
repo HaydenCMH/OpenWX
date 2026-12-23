@@ -31,14 +31,21 @@ from `wxctl probe`. "Read back" means the string from `WeatherRequestObservation
 ## Changes over time
 
 - **Wind, temperature and pressure step.** From `27015KT 15/05 A2980` to `09030KT 05/00 A3010`, ambient values had fully changed at the first sample, 1 s later. Our smoothing must do all the work.
-- While a 60 s cloud merge was sent, stations read back `CLR` even at 75 s, but the interpolated weather at the aircraft was already `8ST`.
+- **Cloud merging (`Seconds` above 0) does not work as documented.** The stations never take the new cloud, while the interpolated weather reports it within 3 s:
+  - `CLR` to `8ST040` with 10 s: at 3, 8 and 14 s the station read `CLR` and the interpolated weather `8ST047`.
+  - `3CU040` to `8ST040` with 10 s: the same, with the station staying at `3CU040`.
+  - `CLR` to `8ST030` with 15 s, legacy clouds: the user saw the sky stay clear for the whole 20 s step.
+  - With 0 s, the station, the interpolated weather and the sky all change at once.
 
 ## Clouds
 
 - Different skies at different stations hold in the sim's data: with `8ST030` at the three western stations (30 NM away) and `CLR` elsewhere, the west read back overcast and the aircraft's interpolated weather was `CLR`.
 - Frame gaps, at a steady 22 ms median: baseline longest 24 ms; 24-71 ms over the steps that set all nine stations without a merge: 64-71 ms in five of them, **including identical strings and a wind-only change**; 24-25 ms in the first clear sky and in overcast to the west only; 34 ms for the 60 s merge. Single run, cloud setting not confirmed.
 
+- **Legacy clouds, seen by the user (20:23Z):** `CLR` to `8ST030` and back, with 0 s, is instant. Sending the same overcast again, or changing only the wind, shows no flicker or redraw, although the longest frame was 65 ms.
+- The user saw no cloud with `8ST030` at the western stations only. This does not show that mixed skies fail: at 30 NM that cloud is about 1 degree above the horizon.
+
 ## Still open for M0
 
-- What the sky looks like, legacy and volumetric: see M0-1 in sim-checks.md. The first `probe clouds` runs (20:10Z and 20:12Z) showed the user no change. They are not evidence about the sim: their only overhead overcast used a 60 s merge and was replaced after 20 s, and nothing was read back.
-- Whether any update is visible as a redraw.
+- Can neighbouring stations show different skies at once? `probe clouds` now uses 10 NM and an 8,000 ft base so the answer is visible.
+- Everything above with volumetric clouds.

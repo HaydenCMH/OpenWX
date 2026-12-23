@@ -11,7 +11,9 @@ namespace Wx.Cli;
 /// </summary>
 internal sealed class CloudProbe(ProbeSession session, ProbeReport report, TimeSpan second)
 {
-    private const double SpacingNm = 30;
+    // Near and high enough to stand about 7 degrees above the horizon from the middle station.
+    private const double SpacingNm = 10;
+    private const string HighOvercast = "8ST080&ST000FNVN000N";
     private const string Clear = "CLR";
     private const string Overcast = "8ST030&ST000FNVN000N";
     private const int Centre = 4;
@@ -48,7 +50,7 @@ internal sealed class CloudProbe(ProbeSession session, ProbeReport report, TimeS
                 "Overcast to the WEST only",
                 "look west: cloud there, clear overhead?",
                 12,
-                [.. stations.Select((s, i) => Observation(s.Id, i % 3 == 0 ? Overcast : Clear))]);
+                [.. stations.Select((s, i) => Observation(s.Id, i % 3 == 0 ? HighOvercast : Clear))]);
         }
         finally
         {

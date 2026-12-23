@@ -2,7 +2,7 @@
 
 Visual checks that need a person at the sim. Record results in sim-findings.md.
 
-## M0-1: clouds with several stations — waiting on the user
+## M0-1: clouds with several stations — legacy done except question 4; volumetric waiting on the user
 
 Run twice, once per cloud setting, on the same flight.
 
