@@ -44,6 +44,18 @@ internal static unsafe partial class NativeMethods
     [LibraryImport(Library)]
     public static partial int WxRequestUserDataEverySecond(nint handle, uint requestId, uint definitionId);
 
+    [LibraryImport(Library)]
+    public static partial int WxDefineInitialPosition(nint handle, uint definitionId);
+
+    [LibraryImport(Library)]
+    public static partial int WxSetInitialPosition(nint handle, uint definitionId, double latDeg, double lonDeg, double altitudeFt, double headingTrueDeg, uint onGround);
+
+    [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int WxMapEvent(nint handle, uint eventId, string eventName);
+
+    [LibraryImport(Library)]
+    public static partial int WxSendUserEvent(nint handle, uint eventId, uint data);
+
     [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
     public static partial int WxSubscribeSystemEvent(nint handle, uint eventId, string eventName);
 

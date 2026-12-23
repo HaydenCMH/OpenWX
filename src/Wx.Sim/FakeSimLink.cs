@@ -8,7 +8,8 @@ namespace Wx.Sim;
 /// An in-memory stand-in for tests and replay. It stores strings and hands them back, and
 /// raises the documented exceptions. It says nothing about how P3D really behaves.
 /// </summary>
-public sealed class FakeSimLink(AircraftState aircraft) : ISimLink
+/// <param name="ambient">Fills in the weather wherever the aircraft is moved to.</param>
+public sealed class FakeSimLink(AircraftState aircraft, Func<AircraftState, AircraftState>? ambient = null) : ISimLink
 {
     private readonly Channel<SimMessage> messages = Channel.CreateUnbounded<SimMessage>();
     private readonly Dictionary<string, (double AltitudeM, string? Observation)> stations = [];
@@ -88,6 +89,10 @@ public sealed class FakeSimLink(AircraftState aircraft) : ISimLink
                 break;
             case SimCommand.RequestInterpolated c:
                 Reply(c.RequestId, stations.Keys.FirstOrDefault(""));
+                break;
+            case SimCommand.MoveAircraft c:
+                var moved = aircraft with { LatitudeDeg = c.LatitudeDeg, LongitudeDeg = c.LongitudeDeg, AltitudeM = c.AltitudeM, OnGround = c.OnGround };
+                Post(ambient is null ? moved : ambient(moved));
                 break;
             case SimCommand.SubscribeFrames:
                 Post(new FrameRendered(Stopwatch.GetTimestamp()));

@@ -5,12 +5,17 @@ using Wx.Sim;
 using Wx.Sources;
 
 const string Usage = """
-    wxctl fetch [ID...] [--cache DIR]               Get the world's METARs, and show how the given airports would be sent to P3D
+    wxctl fetch [ID...] [--cache DIR]               Get the world's METARs, and show how the given airports would be sent to P3D,
+                                                    with GFS winds aloft
 
     wxctl probe strings [--out DIR]                 Inject test strings, read them back, show the differences (about 2 minutes)
     wxctl probe clouds --label NAME [--out DIR]     Change clouds step by step and measure stutter (about 75 seconds)
     wxctl probe airports [ID...] [--out DIR] [--cache DIR]
                                                     Set real METARs at the given airports, or the 5 nearest, and compare (about 15 seconds)
+    wxctl probe aloft [ID...] [--lift] [--out DIR] [--cache DIR]
+                                                    Set METARs with GFS winds above them at the given airports, or the 20 nearest, and compare
+                                                    the wind at the aircraft with GFS. --lift takes a parked aircraft up to 39,000 ft in steps,
+                                                    holds it there to measure, and puts it back (about 1 minute)
 
     The probes need Prepar3D running with a flight loaded, and replace the sim's current weather.
     NAME describes the sim's cloud setting, such as legacy or volumetric.
@@ -24,6 +29,10 @@ for (var i = 0; i < args.Length; i++)
     {
         words.Add(args[i]);
     }
+    else if (args[i] == "--lift")
+    {
+        options[args[i]] = "";
+    }
     else if (args[i] is "--label" or "--out" or "--cache" && i + 1 < args.Length)
     {
         options[args[i]] = args[++i];
@@ -36,7 +45,7 @@ for (var i = 0; i < args.Length; i++)
 
 var probe = words is ["probe", _, ..] ? words[1] : "";
 var stationIds = words.Skip(words is ["fetch", ..] ? 1 : 2).Select(id => id.ToUpperInvariant()).ToArray();
-if (words is not (["fetch", ..] or ["probe", "strings" or "clouds"] or ["probe", "airports", ..]))
+if (words is not (["fetch", ..] or ["probe", "strings" or "clouds"] or ["probe", "airports" or "aloft", ..]))
 {
     return Fail(words is ["plan" or "replay", ..] ? $"'{words[0]}' is not built yet.\n\n{Usage}" : Usage, 2);
 }
@@ -47,16 +56,22 @@ if (probe == "clouds" && !options.ContainsKey("--label"))
 }
 
 MetarSnapshot? metars = null;
-if (probe is "" or "airports")
+ModelAtmosphere? model = null;
+if (probe is "" or "airports" or "aloft")
 {
     try
     {
         var sources = SourceOptions.Load(Path.Combine(SourceOptions.DefaultDirectory, "config.json"));
-        metars = await FetchCommand.LoadAsync(options.TryGetValue("--cache", out var cache) ? sources with { CacheDirectory = Path.GetFullPath(cache) } : sources, Console.Out);
+        var chosen = options.TryGetValue("--cache", out var cache) ? sources with { CacheDirectory = Path.GetFullPath(cache) } : sources;
+        metars = await FetchCommand.LoadAsync(chosen, Console.Out);
+        if (probe == "aloft" || (probe == "" && stationIds.Length > 0))
+        {
+            model = await FetchCommand.LoadModelAsync(chosen, Console.Out);
+        }
     }
     catch (SourceUnavailableException exception)
     {
-        return Fail($"No METARs: {exception.Message}", 1);
+        return Fail($"No weather data: {exception.Message}", 1);
     }
     catch (JsonException exception)
     {
@@ -65,7 +80,7 @@ if (probe is "" or "airports")
 
     if (probe == "")
     {
-        return FetchCommand.Show(metars, stationIds, Console.Out) ? 0 : 1;
+        return model is null || FetchCommand.Show(metars, model, stationIds, Console.Out) ? 0 : 1;
     }
 
     if (stationIds.FirstOrDefault(id => metars.Reports.All(r => r.Metar.StationId != id)) is { } unknown)
@@ -109,6 +124,13 @@ await using (link)
                 break;
             case "strings":
                 await new StringProbe(session, report, second).RunAsync();
+                break;
+            case "aloft":
+                var around = stationIds.Length > 0
+                    ? [.. stationIds.Select(id => metars!.Reports.First(r => r.Metar.StationId == id))]
+                    : AloftProbe.ChooseNearest(metars!, GeoPoint.FromDegrees(start.LatitudeDeg, start.LongitudeDeg), 20);
+                var time = DateTimeOffset.UtcNow;
+                exitCode = await new AloftProbe(session, report, second, around, point => model!.ProfileAt(point, time), options.ContainsKey("--lift")).RunAsync() ? 0 : 1;
                 break;
             default:
                 var airports = stationIds.Length > 0

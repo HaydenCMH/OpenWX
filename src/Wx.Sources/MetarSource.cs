@@ -12,13 +12,6 @@ public sealed class MetarSource(CachedDownloader downloader, SourceOptions optio
     public Task<Download<MetarSnapshot>> GetAsync(CancellationToken cancellation = default) =>
         downloader.GetAsync(options.MetarUrl, options.MetarInterval, Parse, cancellation);
 
-    public static HttpClient CreateHttpClient()
-    {
-        var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("P3DLiveWeather/0.1 (flight simulator weather client)");
-        return http;
-    }
-
     private MetarSnapshot Parse(byte[] compressed)
     {
         using var reader = new StreamReader(new MemoryStream(Decompress(compressed)), Encoding.UTF8);

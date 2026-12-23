@@ -99,6 +99,32 @@ WXAPI WxRequestUserDataEverySecond(void* handle, uint32_t requestId, uint32_t de
     return SimConnect_RequestDataOnSimObject(handle, requestId, definitionId, SIMCONNECT_OBJECT_ID_USER, SIMCONNECT_PERIOD_SECOND);
 }
 
+WXAPI WxDefineInitialPosition(void* handle, uint32_t definitionId)
+{
+    return SimConnect_AddToDataDefinition(handle, definitionId, "Initial Position", nullptr, SIMCONNECT_DATATYPE_INITPOSITION);
+}
+
+WXAPI WxSetInitialPosition(void* handle, uint32_t definitionId, double latDeg, double lonDeg, double altitudeFt, double headingTrueDeg, uint32_t onGround)
+{
+    SIMCONNECT_DATA_INITPOSITION position{};
+    position.Latitude = latDeg;
+    position.Longitude = lonDeg;
+    position.Altitude = altitudeFt;
+    position.Heading = headingTrueDeg;
+    position.OnGround = onGround;
+    return SimConnect_SetDataOnSimObject(handle, definitionId, SIMCONNECT_OBJECT_ID_USER, 0, 0, sizeof position, &position);
+}
+
+WXAPI WxMapEvent(void* handle, uint32_t eventId, const char* eventName)
+{
+    return SimConnect_MapClientEventToSimEvent(handle, eventId, eventName);
+}
+
+WXAPI WxSendUserEvent(void* handle, uint32_t eventId, uint32_t data)
+{
+    return SimConnect_TransmitClientEvent(handle, SIMCONNECT_OBJECT_ID_USER, eventId, data, SIMCONNECT_GROUP_PRIORITY_HIGHEST, SIMCONNECT_EVENT_FLAG_GROUPID_IS_PRIORITY);
+}
+
 WXAPI WxSubscribeSystemEvent(void* handle, uint32_t eventId, const char* eventName)
 {
     return SimConnect_SubscribeToSystemEvent(handle, eventId, eventName);

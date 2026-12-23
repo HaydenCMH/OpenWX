@@ -40,10 +40,11 @@ Data flow: sources -> `WeatherSnapshot` -> fusion -> `StationPlan` (list of stat
 - `./build.ps1` builds everything. If it cannot find the SDK it skips `WxBridge` and says so.
 - `dotnet test --filter Category!=Live` is the default check: offline, under 60 seconds.
 - `dotnet test --filter Category=Live` hits real servers. Run it only after changing `Wx.Sources`.
-- `wxctl fetch KSEA EGLL` gets the world's METARs, prints the parse rate and shows the P3D strings for those airports. No sim needed.
+- `wxctl fetch KSEA EGLL` gets the world's METARs, prints the parse rate and shows the P3D strings for those airports, with GFS winds above them. No sim needed.
 - `wxctl probe strings` needs P3D running with a flight loaded. It injects test strings, reads them back and prints the differences.
 - `wxctl probe clouds --label legacy|volumetric` changes clouds step by step and measures frame gaps. All probes replace the sim's weather and save a report in `out/probe/`.
 - `wxctl probe airports [ID...]` sets real METARs at the given airports, or the 5 nearest, and compares the read-back. This is M1's sim check.
+- `wxctl probe aloft [ID...] [--lift]` sets METARs with GFS winds above them at the 20 nearest airports, then compares wind at the aircraft with the model. `--lift` takes a parked aircraft up to 39,000 ft in steps and puts it back. This is M2's sim check.
 - Not built yet: `wxctl plan --lat 51.47 --lon -0.45 --alt 35000` prints the exact strings that would be injected, with no sim needed.
 
 Create these in M0 and keep this list correct when they change.
@@ -58,7 +59,7 @@ Check URLs and formats against a live response before coding to them, and keep b
 | Station positions | `https://aviationweather.gov/data/cache/stations.cache.json.gz` | Rebuilt daily. |
 | SIGMETs (M5) | `https://aviationweather.gov/data/cache/sigmets.cache.json.gz` | |
 | Winds, temperature, humidity and cloud aloft | GFS 1.00 degree, bucket `https://noaa-gfs-bdp-pds.s3.amazonaws.com`, key `gfs.YYYYMMDD/HH/atmos/gfs.tHHz.pgrb2.1p00.fFFF` | Read the matching `.idx`, then fetch only the needed records by HTTP Range. |
-| GFS fallback | NOMADS GRIB filter, `https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_1p00.pl` | Pause between requests, as the site asks. |
+| GFS fallback | NOMADS, `https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/`, same file layout | Takes `.idx` and byte ranges like the bucket, so the GRIB filter is not needed. Pause between requests, as the site asks. Answers 403 "Request for Future Data" for runs not out yet. |
 | Optional fallback | Open-Meteo | Keyless, but non-commercial only, under 10,000 calls a day, CC-BY attribution. Off by default. |
 
 - Send a descriptive User-Agent. Aviationweather.gov allows 100 requests a minute; our own budget is one METAR download per 5 minutes and one GFS pull per forecast hour.

@@ -42,6 +42,12 @@ public abstract record SimCommand
 
     public sealed record RequestInterpolated(uint RequestId, double LatitudeDeg, double LongitudeDeg, double AltitudeM) : SimCommand;
 
+    /// <summary>Holds the user's aircraft still in the air, or lets it go. For probes only.</summary>
+    public sealed record FreezeAircraft(bool Frozen) : SimCommand;
+
+    /// <summary>Puts the user's aircraft somewhere, level and at zero airspeed. For probes only.</summary>
+    public sealed record MoveAircraft(double LatitudeDeg, double LongitudeDeg, double AltitudeM, double HeadingTrueRad, bool OnGround) : SimCommand;
+
     /// <summary>Prints a line at the top of the sim window.</summary>
     public sealed record ShowText(double Seconds, string Text) : SimCommand;
 
@@ -82,4 +88,6 @@ public sealed record AircraftState(
     double AmbientWindMps,
     double AmbientWindFromRad,
     double AmbientTemperatureK,
-    double SeaLevelPressurePa) : SimMessage;
+    double SeaLevelPressurePa,
+    double HeadingTrueRad = 0,
+    bool OnGround = true) : SimMessage;
