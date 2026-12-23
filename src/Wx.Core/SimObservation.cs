@@ -9,6 +9,7 @@ public enum CloudTop { Flat = 'F', Round = 'R', Anvil = 'A' }
 
 public enum PrecipitationRate { VeryLight = 'V', Light = 'L', Moderate = 'M', Heavy = 'H', Dense = 'D' }
 
+/// <summary>P3D turns freezing rain into snow and hail into rain. Send rain below 0 C for freezing rain.</summary>
 public enum PrecipitationType { None = 'N', Rain = 'R', FreezingRain = 'F', Hail = 'H', Snow = 'S' }
 
 public enum Icing { None = 'N', Trace = 'T', Light = 'L', Moderate = 'M', Severe = 'S' }
@@ -59,10 +60,13 @@ public sealed record SimObservation(string StationId)
 
     public IReadOnlyList<VisibilityLayer> Visibility { get; init; } = [];
 
-    /// <summary>Present-weather groups, already in P3D spelling (DC for patches, PE for ice pellets).</summary>
+    /// <summary>Present-weather groups. P3D works these out itself on read-back and ignores what we send.</summary>
     public IReadOnlyList<string> Conditions { get; init; } = [];
 
     public IReadOnlyList<CloudLayer> Clouds { get; init; } = [];
+
+    /// <summary>States outright that there is no cloud, where an empty <see cref="Clouds"/> says nothing.</summary>
+    public bool SkyClear { get; init; }
 
     public IReadOnlyList<TemperatureLayer> Temperatures { get; init; } = [];
 

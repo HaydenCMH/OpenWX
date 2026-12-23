@@ -118,6 +118,16 @@ public class ObservationTests
         Assert.Contains("aloft layers: sent 1, read 0", differences);
     }
 
+    [Theory]
+    [InlineData("A2988", "Q1011", true)] // 1011.85 hPa, as P3D read it back
+    [InlineData("A2987", "Q1011", true)] // 1011.51
+    [InlineData("A2987", "Q1012", false)] // rounded up
+    [InlineData("A2953", "Q0999", true)] // 1000.00
+    [InlineData("A2988", "Q1010", false)]
+    [InlineData("A2988", "A2989", false)]
+    public void ComparerExpectsPressureWithTheDecimalsDropped(string sent, string read, bool matches) =>
+        Assert.Equal(matches, ObservationComparer.Compare(ObservationDecoder.Decode($"KSAT 000000Z {sent}").Observation, ObservationDecoder.Decode($"KSAT 000000Z {read}").Observation).Count == 0);
+
     private static WindVector Wind(double fromDeg, double speedKt) =>
         WindVector.FromDirection(Units.DegreesToRadians(fromDeg), speedKt * Units.MpsPerKnot);
 }

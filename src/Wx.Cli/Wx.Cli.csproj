@@ -6,5 +6,6 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Wx.Tests" />
     <ProjectReference Include="..\Wx.Sim\Wx.Sim.csproj" />
+    <ProjectReference Include="..\Wx.Sources\Wx.Sources.csproj" />
   </ItemGroup>
 </Project>

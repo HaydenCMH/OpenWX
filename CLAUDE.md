@@ -40,8 +40,10 @@ Data flow: sources -> `WeatherSnapshot` -> fusion -> `StationPlan` (list of stat
 - `./build.ps1` builds everything. If it cannot find the SDK it skips `WxBridge` and says so.
 - `dotnet test --filter Category!=Live` is the default check: offline, under 60 seconds.
 - `dotnet test --filter Category=Live` hits real servers. Run it only after changing `Wx.Sources`.
+- `wxctl fetch KSEA EGLL` gets the world's METARs, prints the parse rate and shows the P3D strings for those airports. No sim needed.
 - `wxctl probe strings` needs P3D running with a flight loaded. It injects test strings, reads them back and prints the differences.
-- `wxctl probe clouds --label legacy|volumetric` changes clouds step by step and measures frame gaps. Both probes replace the sim's weather and save a report in `out/probe/`.
+- `wxctl probe clouds --label legacy|volumetric` changes clouds step by step and measures frame gaps. All probes replace the sim's weather and save a report in `out/probe/`.
+- `wxctl probe airports [ID...]` sets real METARs at the given airports, or the 5 nearest, and compares the read-back. This is M1's sim check.
 - Not built yet: `wxctl plan --lat 51.47 --lon -0.45 --alt 35000` prints the exact strings that would be injected, with no sim needed.
 
 Create these in M0 and keep this list correct when they change.
@@ -98,7 +100,7 @@ Sections are space-separated and must stay in this order:
 2. Time: `DDHHMMZ`, ignored on write.
 3. Surface wind: `DDDSSSKT` or `DDDSSSGXXKT`, plus `&D` depth in metres, turbulence (`N L M H S`) and shear (`G M S I`). Then optional `XXXVYYY`.
 4. Visibility: `NNKM`, `NNNNNDV` (metres) or statute miles, plus `&B` base and `&D` depth in metres. Repeatable for layers.
-5. Conditions: like a METAR, except patches is `DC` (not `BC`) and ice pellets is `PE` (not `PL`).
+5. Conditions: like a METAR, except patches is `DC` (not `BC`) and ice pellets is `PE` (not `PL`). P3D ignores this section and works it out from the clouds, so do not send it.
 6. Cloud: `CCCNNN` or `NTTNNN` (N oktas, type TT, base in 100s of feet), plus `&TT000FTPQBBBI`: type, `000`, top shape (`F R A`), turbulence (`N L M H S`), precipitation rate (`V L M H D`), precipitation type (`N R F H S`), precipitation base, icing (`N T L M S`). Only `CI ST CU CB` are native types.
 7. Temperature: `TT/DD`, plus `&A` altitude in metres. The docs say negatives take a minus sign; one public FSX project uses `M`. Settle this in M0.
 8. Pressure: `A2992` or `Q1013`. Prefer `A`, which is finer.
