@@ -178,10 +178,26 @@ Seen in window captures (about 20:30-20:45Z), nine stations 10 NM apart, aircraf
   | 3,500 and 4,300 | pale haze, dark cloud above |
   | 4,700 and 5,000 | going into cloud, haze still visible below |
   | 5,500 to 6,500 | cloud all round, rain still falling |
-  | 8,000 to 12,000 | cloud all round, no rain seen |
+  | 8,000 and 10,000 | cloud all round, no rain seen |
+  | 12,000, nose down | plain white: in the cloud or just above it, cannot tell |
   | 15,000 to 20,000 | above a solid white deck, blue sky |
 
-  So the base is right. The tops are between 12,000 and 15,000 ft, a height P3D chose: we send none. No gap showed between the two layers, so whether the second is drawn is unknown. Held still, so this says nothing about flicker or stutter in flight.
+  So the base is right. The tops are between 10,000 and 15,000 ft, a height P3D chose: see the next point. No gap showed between the two layers, so whether the second is drawn is unknown. Held still, so this says nothing about flicker or stutter in flight.
+- **The cloud type sets how thick a layer is, and nothing we can send sets the tops.** KMIE, 2026-12-23, global mode, one layer of 8 oktas, aircraft held still at up to 9 heights per sky. Judged by `AMBIENT IN CLOUD`, plus pictures where noted.
+
+  | Layer | Base, ft above the airport | Ends between, ft | So thickness, ft |
+  |---|---|---|---|
+  | `ST020` | 1,060 | 5,500 and 6,500 (pictures) | 4,400-5,400 |
+  | `ST057` | 4,760 | 9,500 and 10,500 (both) | 4,700-5,700 |
+  | `ST100` | 9,060 | 13,500 and 14,500 | 4,400-5,400 |
+  | `CI057` | 4,760 | 8,500 and 11,500 (pictures; the reading said 11,500 and 12,500) | 3,700-6,700 |
+  | `CU057` | 4,760 | 16,000 and 17,000 (in the picture from 17,500 the highest heaps are about level with the aircraft) | 11,200-12,200 |
+  | `CB057` | 4,760 | 26,000 and 28,000 (pictures: in cloud at 17,500, above it at 30,000) | 21,200-23,200 |
+
+  - Top shape `F`, `R` or `A` on `ST`, `F` or `R` on `CU`, and 5 instead of 8 oktas of `ST` made no difference at these heights. Thin `CU` was not tried.
+  - `AMBIENT IN CLOUD` was 0 in all 16 `CLR` checks, but for `ST020` it stayed 1 up to 8,500 ft, where pictures show the deck well below. For `CI057` it also stayed 1 too long. So it can read too high, and the `ST100`, `CU` and `CB` figures, which rest on it, may be somewhat too large.
+- **The `000` in a cloud group is a number, but not the tops.** `ST010`, `100`, `300` and `999` read back as `001`, `010`, `030` and `098`. Pictures from 8,500, 17,500 and 30,000 ft showed no change in the cloud. It may be the `fCloudDeviation` of the PDK's `CloudLayer`, which has a separate `fCloudTops`. We keep sending `000`.
+- **`WeatherRequestCloudState` is no use for measuring this.** It gave full cover from 0 to 8,500 ft for nearly every sky, `CLR` included.
 - A merge (5 s, watched for 20 s; 15 s, watched for 20 s) causes no redraw at all.
 - **Workaround, confirmed:** send a near-copy, wait, then send the real sky. `8ST040` then `8ST041` works with gaps of 0.2, 0.5, 1 and 3 s, but not in the same burst. For a clear sky, `1CI390` then `CLR` works with 0.2, 0.5 and 1 s.
   - Side effect: the first send draws the state before it, so an unrelated sky can flash up for the length of the gap. Two redraws also cost more: longest frame 83-90 ms.

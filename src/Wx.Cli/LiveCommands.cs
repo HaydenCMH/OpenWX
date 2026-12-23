@@ -36,7 +36,7 @@ internal sealed class LiveCommands : IDisposable
         var field = new WeatherField(data.Reports, data.Model, now);
         output.WriteLine($"{options.Depiction} at {latitudeDeg:F2}, {longitudeDeg:F2}, {altitudeM / Units.MetresPerFoot:F0} ft, {now:yyyy-MM-dd HH:mm}Z");
         output.WriteLine($"clouds here: {(field.CloudSource(point) is { } report ? $"from {report.RawText}" : "derived from GFS cloud cover, as no METAR within 54 NM reports the sky")}");
-        output.WriteLine("derived everywhere: cloud types and tops, and visibility beyond a METAR's maximum");
+        output.WriteLine("derived everywhere: cloud types and the shape of their tops (P3D sets how high they reach), and visibility beyond a METAR's maximum");
         output.WriteLine();
 
         // The engine spreads its calls over time, so step it until it has no more to say.
