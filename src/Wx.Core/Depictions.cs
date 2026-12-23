@@ -65,6 +65,9 @@ public sealed class SingleField(EngineOptions options) : IDepictionStrategy
 
     public static readonly StationSite Everywhere = new(StationId, default, 0);
 
+    private const int CeilingOktas = 5;
+    private const double StormAboveM = 200;
+
     private IReadOnlyList<CloudLayer>? shown;
     private DateTimeOffset changedUtc;
 
@@ -77,6 +80,7 @@ public sealed class SingleField(EngineOptions options) : IDepictionStrategy
     public StationPlan Plan(PlanRequest request)
     {
         var target = request.Field.ColumnAt(request.Position, request.GroundAltitudeM, 0);
+        target = target with { Clouds = MainLayerLowest(target.Clouds) };
         if (shown is null || request.Starting || (request.Time - changedUtc >= options.CloudInterval && CloudChange.IsNoticeable(shown, target.Clouds)))
         {
             shown = target.Clouds;
@@ -84,6 +88,34 @@ public sealed class SingleField(EngineOptions options) : IDepictionStrategy
         }
 
         return new StationPlan(target, [new PlannedStation(Everywhere, target with { Clouds = shown }, Follows: true)]);
+    }
+
+    /// <summary>
+    /// Volumetric clouds are drawn for the lowest layer only, so make that the one that matters: the ceiling, as thick
+    /// as anything above it, or the thickest layer if there is no ceiling. Thinner layers below it are left out.
+    /// </summary>
+    public static IReadOnlyList<CloudLayer> MainLayerLowest(IReadOnlyList<CloudLayer> clouds)
+    {
+        if (clouds.Count < 2)
+        {
+            return clouds;
+        }
+
+        var sorted = clouds.OrderBy(c => c.BaseM).ToArray();
+        var main = sorted.FirstOrDefault(c => c.Oktas >= CeilingOktas) ?? sorted.MaxBy(c => c.Oktas)!;
+        var below = sorted.Where(c => c.BaseM < main.BaseM).ToArray();
+        var above = sorted.Where(c => c.BaseM >= main.BaseM && c != main);
+        var wet = sorted.FirstOrDefault(c => c.PrecipitationType != PrecipitationType.None);
+        var drawn = main with
+        {
+            Oktas = sorted.Max(c => c.Oktas),
+            PrecipitationType = wet?.PrecipitationType ?? main.PrecipitationType,
+            PrecipitationRate = wet?.PrecipitationRate ?? main.PrecipitationRate,
+        };
+
+        // Thunder comes from a storm cloud, wherever it is, so keep that just above.
+        var storms = below.Where(c => c.Type == CloudType.CB).Select(c => c with { BaseM = main.BaseM + StormAboveM });
+        return [drawn, .. storms, .. above];
     }
 }
 

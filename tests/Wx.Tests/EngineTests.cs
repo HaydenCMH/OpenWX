@@ -265,6 +265,19 @@ public class EngineTests
         Assert.Equal(first.Commands, second.Commands);
     }
 
+    /// <summary>P3D draws only the lowest layer of volumetric clouds, as seen at KMIE.</summary>
+    [Theory]
+    [InlineData("RA FEW009 BKN048 OVC060", "8ST048 R, 8ST060 R")]
+    [InlineData("SCT250", "4CI250 N")]
+    [InlineData("FEW020 SCT040 SCT250", "4CU040 N, 4CI250 N")]
+    [InlineData("OVC010 BKN050", "8ST010 N, 6ST050 N")]
+    [InlineData("TSRA FEW020CB OVC050", "8ST050 R, 2CB057 R")]
+    public void WithVolumetricCloudsTheCeilingIsTheLowestLayer(string weather, string expected)
+    {
+        var clouds = MetarConverter.Convert(MetarParser.Parse($"METAR KAAA 232100Z 00000KT 5SM {weather} 12/12 A2943").Metar).Observation.Clouds;
+        Assert.Equal(expected, string.Join(", ", SingleField.MainLayerLowest(clouds).Select(c => $"{c.Oktas}{c.Type}{c.BaseM / 30.48:000} {(char)c.PrecipitationType}")));
+    }
+
     [Fact]
     public void NothingChangesWhileNobodyFlies()
     {
