@@ -31,21 +31,24 @@ from `wxctl probe`. "Read back" means the string from `WeatherRequestObservation
 ## Changes over time
 
 - **Wind, temperature and pressure step.** From `27015KT 15/05 A2980` to `09030KT 05/00 A3010`, ambient values had fully changed at the first sample, 1 s later. Our smoothing must do all the work.
-- **Cloud merging (`Seconds` above 0) does not work as documented.** The stations never take the new cloud, while the interpolated weather reports it within 3 s:
-  - `CLR` to `8ST040` with 10 s: at 3, 8 and 14 s the station read `CLR` and the interpolated weather `8ST047`.
-  - `3CU040` to `8ST040` with 10 s: the same, with the station staying at `3CU040`.
-  - `CLR` to `8ST030` with 15 s, legacy clouds: the user saw the sky stay clear for the whole 20 s step.
-  - With 0 s, the station, the interpolated weather and the sky all change at once.
+- **Cloud merging (`Seconds` above 0) does not work as documented.** Stations never take the new cloud, while the interpolated weather reports it within 3 s. `CLR` to `8ST040` with 10 s: at 3, 8 and 14 s the station read `CLR` and the interpolated weather `8ST047`. `3CU040` to `8ST040` behaved the same. With 5 s, window captures over 20 s showed no redraw at all.
 
 ## Clouds
 
-- Different skies at different stations hold in the sim's data: with `8ST030` at the three western stations (30 NM away) and `CLR` elsewhere, the west read back overcast and the aircraft's interpolated weather was `CLR`.
-- Frame gaps, at a steady 22 ms median: baseline longest 24 ms; 24-71 ms over the steps that set all nine stations without a merge: 64-71 ms in five of them, **including identical strings and a wind-only change**; 24-25 ms in the first clear sky and in overcast to the west only; 34 ms for the 60 s merge. Single run, cloud setting not confirmed.
+Seen in window captures (about 20:30-20:45Z), nine stations 10 NM apart, aircraft at the middle one.
+The user's cloud setting during these captures is not confirmed.
 
-- **Legacy clouds, seen by the user (20:23Z):** `CLR` to `8ST030` and back, with 0 s, is instant. Sending the same overcast again, or changing only the wind, shows no flicker or redraw, although the longest frame was 65 ms.
-- The user saw no cloud with `8ST030` at the western stations only. This does not show that mixed skies fail: at 30 NM that cloud is about 1 degree above the horizon.
+- **The sky is drawn from the previous distinct cloud state.** The sim's data changes at once, but the picture is one change behind, however long you wait (watched for 14 s):
+  - `CLR` then `8ST040`: sky stays clear, ground stays sunny. Then `CLR`: the overcast's shadow appears under a clear sky. Then `3CU040` after `8ST080`: the overcast is drawn, not the cumulus.
+  - Sending the same strings again changes nothing. Nor does a wind-only change (`27010KT` to `27011KT`).
+  - Changing the cloud base by 100 ft redraws, and shows the state before it, which looks right.
+- **Workaround, confirmed:** send a near-copy, wait, then send the real sky. `8ST040` then `8ST041` works with gaps of 0.2, 0.5, 1 and 3 s, but not in the same burst. For a clear sky, `1CI390` then `CLR` works with 0.2, 0.5 and 1 s.
+  - Side effect: the first send draws the state before it, so an unrelated sky can flash up for the length of the gap. Two redraws also cost more: longest frame 83-90 ms.
+  - `probe clouds` uses this now. Captures every second showed the expected sky within 1-2 s of each change, and no visible change for a repeat, a wind-only update or a 15 s merge.
+- **One sky everywhere, as far as seen:** with `8ST080` 10 NM ahead and `CLR` overhead, sent in two steps, no cloud was drawn ahead. With `8ST080` overhead and `CLR` ahead, the overcast reached the horizon. One heading only. The data stayed separate per station: the interpolated weather at the aircraft was `CLR` in the first case.
+- Frame gaps, at a steady 22 ms median: longest 24 ms at baseline; 64-71 ms for most updates of nine stations without a merge, even with identical strings or only a wind change.
+- What the user saw in `probe clouds` at 20:23Z, labelled legacy: clear, instant solid overcast, instant clear, no flicker, no fade, clear at the end. That version sent each change once, so which step each picture belonged to is uncertain.
 
 ## Still open for M0
 
-- Can neighbouring stations show different skies at once? `probe clouds` now uses 10 NM and an 8,000 ft base so the answer is visible.
-- Everything above with volumetric clouds.
+- All of "Clouds" under the other cloud setting (legacy or volumetric), including whether the picture is also one change behind.

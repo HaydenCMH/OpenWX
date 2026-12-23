@@ -2,7 +2,7 @@
 
 Visual checks that need a person at the sim. Record results in sim-findings.md.
 
-## M0-1: clouds with several stations — legacy done except question 4; volumetric waiting on the user
+## M0-1: clouds with several stations — waiting on the user to confirm and switch the cloud setting
 
 Run twice, once per cloud setting, on the same flight.
 
@@ -14,3 +14,5 @@ Run twice, once per cloud setting, on the same flight.
   2. Do clouds flicker or redraw when the same overcast is sent again, or when only the wind changes?
   3. Is the 15-second merge gradual, or a sudden swap?
   4. In the last step, looking west: is there cloud there with clear sky overhead?
+
+Claude can capture the sim window, so this check needs the user only to switch the cloud setting, keep the window uncovered, and judge flicker.

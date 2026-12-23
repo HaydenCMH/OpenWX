@@ -16,6 +16,12 @@ internal sealed class CloudProbe(ProbeSession session, ProbeReport report, TimeS
     private const string HighOvercast = "8ST080&ST000FNVN000N";
     private const string Clear = "CLR";
     private const string Overcast = "8ST030&ST000FNVN000N";
+
+    // The sim draws the clouds from the previous distinct cloud state, so a change is sent twice:
+    // first these near-copies, then the real sky. See "Clouds" in docs/sim-findings.md.
+    private const string AlmostClear = "1CI390&CI000RNVN000N";
+    private const string AlmostOvercast = "8ST031&ST000FNVN000N";
+    private const string AlmostHighOvercast = "8ST081&ST000FNVN000N";
     private const int Centre = 4;
     private const int West = 3;
 
@@ -39,18 +45,19 @@ internal sealed class CloudProbe(ProbeSession session, ProbeReport report, TimeS
             }
 
             // The first step gives any creation exceptions time to arrive.
-            await StepAsync("Clear sky", "do all clouds go?", 8, All(Clear));
+            await StepAsync("Clear sky", "do all clouds go?", 8, All(Clear), All(AlmostClear));
             ShowExceptions("create stations", session.ExceptionsFor(created));
-            await StepAsync("Overcast, no merge time", "does solid cloud appear, at once or slowly?", 10, All(Overcast));
+            await StepAsync("Overcast, no merge time", "does solid cloud appear, at once or slowly?", 10, All(Overcast), All(AlmostOvercast));
             await StepAsync("Same overcast sent again", "does anything flicker or redraw?", 6, All(Overcast));
             await StepAsync("Only the wind changed", "does anything flicker or redraw?", 6, All(Overcast, "28014KT"));
-            await StepAsync("Clear sky, no merge time", "does it clear, at once or slowly?", 8, All(Clear));
+            await StepAsync("Clear sky, no merge time", "does it clear, at once or slowly?", 8, All(Clear), All(AlmostClear));
             await StepAsync("Overcast, merged over 15 s", "is the change gradual?", 20, All(Overcast, mergeSeconds: 15));
             await StepAsync(
                 "Overcast to the WEST only",
                 "look west: cloud there, clear overhead?",
                 12,
-                [.. stations.Select((s, i) => Observation(s.Id, i % 3 == 0 ? HighOvercast : Clear))]);
+                WestOnly(HighOvercast, Clear),
+                WestOnly(AlmostHighOvercast, AlmostClear));
         }
         finally
         {
@@ -65,18 +72,23 @@ internal sealed class CloudProbe(ProbeSession session, ProbeReport report, TimeS
         IReadOnlyList<SimCommand> All(string clouds, string wind = "27010KT", uint mergeSeconds = 0) =>
             [.. stations.Select(s => Observation(s.Id, clouds, wind, mergeSeconds))];
 
-        async Task StepAsync(string name, string question, int seconds, IReadOnlyList<SimCommand> commands)
+        IReadOnlyList<SimCommand> WestOnly(string west, string elsewhere) =>
+            [.. stations.Select((s, i) => Observation(s.Id, i % 3 == 0 ? west : elsewhere))];
+
+        async Task StepAsync(string name, string question, int seconds, IReadOnlyList<SimCommand> commands, IReadOnlyList<SimCommand>? nearCopies = null)
         {
             report.Heading(name);
             report.Line($"look for: {question}");
             await session.PostAsync(new SimCommand.ShowText(seconds, $"Wx probe: {name} - {question}"));
             var start = Stopwatch.GetTimestamp();
             var packetIds = new List<uint>();
-            foreach (var command in commands)
+            if (nearCopies is not null)
             {
-                packetIds.Add(await session.PostAsync(command));
+                await PostAllAsync(nearCopies);
+                await Task.Delay(second / 2);
             }
 
+            await PostAllAsync(commands);
             await Task.Delay(second * seconds);
             ReportFrames(start);
             if (commands.Count > 0)
@@ -85,6 +97,14 @@ internal sealed class CloudProbe(ProbeSession session, ProbeReport report, TimeS
                 await ShowReadBackAsync("overhead", id => new SimCommand.RequestStation(id, stations[Centre].Id));
                 await ShowReadBackAsync("west", id => new SimCommand.RequestStation(id, stations[West].Id));
                 await ShowReadBackAsync("interpolated here", id => new SimCommand.RequestInterpolated(id, home.LatitudeDeg, home.LongitudeDeg, home.AltitudeM));
+            }
+
+            async Task PostAllAsync(IReadOnlyList<SimCommand> batch)
+            {
+                foreach (var command in batch)
+                {
+                    packetIds.Add(await session.PostAsync(command));
+                }
             }
         }
     }
