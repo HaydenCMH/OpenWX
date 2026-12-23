@@ -47,6 +47,7 @@ WXAPI WxGetNextMessage(void* handle, WxMessage* message)
     }
     case SIMCONNECT_RECV_ID_EVENT:
     case SIMCONNECT_RECV_ID_EVENT_FRAME:
+    case SIMCONNECT_RECV_ID_EVENT_FILENAME:
     case SIMCONNECT_RECV_ID_EVENT_WEATHER_MODE:
     {
         const auto* event = static_cast<SIMCONNECT_RECV_EVENT_BASE*>(received);

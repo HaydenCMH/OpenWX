@@ -31,6 +31,8 @@ internal sealed class SmoothnessCheck(RateLimits limits)
                 continue;
             }
 
+            // The limits hold for the aircraft's own time. Above 4 times the engine does not try to keep up.
+            var simRate = Math.Clamp(Math.Max(old.SimRate, state.SimRate), 1, 4);
             var (a, b) = (WindVector.FromDirection(old.AmbientWindFromRad, old.AmbientWindMps), WindVector.FromDirection(state.AmbientWindFromRad, state.AmbientWindMps));
 
             // Directions are sent in whole degrees, which is more than a knot in a strong wind.
@@ -41,7 +43,7 @@ internal sealed class SmoothnessCheck(RateLimits limits)
 
             void Check(string name, double change, double perSecond, double step, double unit)
             {
-                var share = change / ((perSecond * seconds) + step);
+                var share = change / ((perSecond * seconds * simRate) + step);
                 if (share > Worst.GetValueOrDefault(name).Share)
                 {
                     Worst[name] = (share, time, change / unit, seconds);

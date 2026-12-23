@@ -119,6 +119,17 @@ Longest frame after each action, `CloudQuality=4`, about 60 stations already set
 - `StationGrid`: one freeze of 1.2-2.1 s at the start, then 25 ms once set up. No synthetic station was needed there.
 - Not seen yet: either mode in flight, or `StationGrid` with legacy clouds.
 
+## Pause, slew and time acceleration
+
+Aircraft parked at KRND, 22:05Z and 22:17Z, volumetric clouds, global mode. A second connection sent the key events.
+
+- On subscribing, `Pause` and `Sim` each report their state at once.
+- Data requested once a second comes once per real second, also when paused and at 4x. So silence means that the sim is busy or gone.
+- `GLOB 000000Z 27020KT ...` set while paused is accepted. The aircraft still reads the old wind, and has the new one within 4 s of going on.
+- Weather set while slewing, or at 4x, applies at once. `IS SLEW ACTIVE` and `SIMULATION RATE` report both correctly.
+- `wxctl run` went through a 5 s pause, 4 s of slew and 4 s at 4x. When its process was killed and started again, it connected at once.
+- Not seen yet: what loading a flight does to the weather mode and to stations we made, and what a crash of the sim looks like from outside.
+
 ## Changes over time
 
 - **Wind, temperature and pressure step.** From `27015KT 15/05 A2980` to `09030KT 05/00 A3010`, ambient values had fully changed at the first sample, 1 s later. Our smoothing must do all the work.

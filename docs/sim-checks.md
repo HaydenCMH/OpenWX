@@ -20,7 +20,7 @@ Claude can capture the sim window, so this check needs the user only to switch t
 ## M3-1: live weather in flight, volumetric clouds — waiting for the user
 
 - **Location:** any flight of 30 minutes or more with cloud about, in daylight. A climb to cruise and a descent show the most.
-- **Settings:** volumetric clouds on, other weather add-ons closed, no time acceleration (not supported until M4).
+- **Settings:** volumetric clouds on, other weather add-ons closed.
 - **Command:** `wxctl run`, once the flight has loaded. Leave it running and stop it with Ctrl+C.
 - **Look for:**
   1. Does the sim ever stutter, apart from a moment at the start?
@@ -36,3 +36,17 @@ Nothing in `StationGrid` has been seen with legacy clouds, and the cost of creat
 - **Settings:** volumetric clouds off.
 - **Command:** `wxctl run --depiction StationGrid`.
 - **Look for:** a freeze at the start, and over the ocean one about every 300 NM when a station is created. How long is it? Do clouds fade in, and differ from one airport to the next?
+
+## M4-1: restarts and new flights — waiting for the user
+
+The engine is built to come back by itself, but only stand-ins have tried it: Claude does not close the user's sim or load flights.
+
+- **Location and settings:** any. Repeat step 2 with `--depiction StationGrid` if legacy clouds are used.
+- **Command:** `wxctl run`, started before the sim. Leave it running throughout.
+- **Do, and look for:**
+  1. Start the sim and load a flight. The program says "Connected to Prepar3D", and the weather is set about 5 seconds after the flight has loaded.
+  2. Load another flight, far away. It says "A flight was loaded", and the weather there is right within about 10 seconds. If it says "Something else set the sim's weather" and nothing more, that is a bug.
+  3. Pick a weather theme in the sim. It says so, and leaves the theme alone.
+  4. Quit the sim and start it again. It says "The sim has closed", and later connects again.
+  5. End the sim from Task Manager. It notices within about 10 seconds.
+  6. Fly at 4x. The wind may change by up to 4 kt a second, and nothing should stutter.

@@ -4,74 +4,50 @@ using Wx.Sources;
 
 namespace Wx.App;
 
-/// <summary>Everything the engine needs from outside.</summary>
-/// <param name="Problems">Sources that failed, where older data is used in their place.</param>
-public sealed record WeatherData(IReadOnlyList<SurfaceReport> Reports, ModelAtmosphere Model, IReadOnlyList<string> Problems);
-
-/// <summary>Runs the engine against a sim: passes messages in and commands out, and keeps the data fresh.</summary>
+/// <summary>
+/// Keeps a sim's weather live: connects, and connects again when the sim restarts, passes messages in and
+/// commands out, and keeps the data fresh. Trouble with the sim or the data is logged, never thrown.
+/// </summary>
+/// <param name="connect">Throws <see cref="SimDisconnectedException"/> while there is no sim.</param>
 /// <param name="load">Gets the newest data. Called again and again, off the engine's thread.</param>
-public sealed class WeatherHost(ISimLink link, WeatherEngine engine, Func<CancellationToken, Task<WeatherData>> load, TimeProvider clock, Action<string> log)
+public sealed class WeatherHost(Func<Task<ISimLink>> connect, WeatherEngine engine, Func<CancellationToken, Task<WeatherData>> load, TimeProvider clock, Action<string> log)
+    : IAsyncDisposable
 {
-    private static readonly TimeSpan Tick = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan ConnectInterval = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan LoadInterval = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan RetryInterval = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan Forgotten = TimeSpan.FromSeconds(5);
 
+    private readonly CancellationTokenSource stopLoading = new();
+    private ISimLink? link;
+    private Task<WeatherData>? loading;
+    private bool waiting;
     private string lastProblem = "";
 
-    /// <summary>Where the aircraft was last seen, and the weather there.</summary>
+    // Timestamps rather than times of day, so that setting the PC's clock does not matter.
+    private long connectAt = clock.GetTimestamp();
+    private long loadAt = clock.GetTimestamp();
+    private long seenAt;
+
+    /// <summary>Where the aircraft was last seen, and the weather there. Null without a sim.</summary>
     public AircraftState? Aircraft { get; private set; }
 
-    /// <summary>Runs until cancelled, or until the sim is gone.</summary>
+    public bool IsConnected => link is not null;
+
+    /// <summary>True while data is on its way.</summary>
+    public bool IsLoading => loading is { IsCompleted: false };
+
+    /// <summary>Runs until cancelled, however often the sim comes and goes.</summary>
     /// <param name="onTick">Called after each step.</param>
     public async Task RunAsync(Action? onTick, CancellationToken cancellation)
     {
-        using var timer = new PeriodicTimer(Tick, clock);
-        using var stopLoading = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-        Task<WeatherData>? loading = null;
-        var nextLoadUtc = clock.GetUtcNow();
+        using var timer = new PeriodicTimer(TickInterval, clock);
         try
         {
             do
             {
-                if (loading is { IsCompleted: true })
-                {
-                    nextLoadUtc = clock.GetUtcNow() + (await TakeAsync(loading).ConfigureAwait(false) ? LoadInterval : RetryInterval);
-                    loading = null;
-                }
-                else if (loading is null && clock.GetUtcNow() >= nextLoadUtc)
-                {
-                    loading = Task.Run(() => load(stopLoading.Token), stopLoading.Token);
-                }
-
-                while (link.Messages.TryRead(out var message))
-                {
-                    if (message is AircraftState state)
-                    {
-                        Aircraft = state;
-                    }
-
-                    var before = engine.TakenOverBy;
-                    engine.Handle(message);
-                    if (engine.TakenOverBy is { } mode && before is null)
-                    {
-                        log($"Something else set the sim's weather to {mode}, so we stopped changing it.");
-                    }
-                }
-
-                if (link.Messages.Completion.IsCompleted)
-                {
-                    log("The sim has closed.");
-                    return;
-                }
-
-                if (Aircraft is not null)
-                {
-                    foreach (var command in engine.Step(clock.GetUtcNow(), Aircraft))
-                    {
-                        await link.SendAsync(command).ConfigureAwait(false);
-                    }
-                }
-
+                await TickAsync(cancellation).ConfigureAwait(false);
                 onTick?.Invoke();
             }
             while (await timer.WaitForNextTickAsync(cancellation).ConfigureAwait(false));
@@ -80,36 +56,161 @@ public sealed class WeatherHost(ISimLink link, WeatherEngine engine, Func<Cancel
         {
             // Asked to stop.
         }
+    }
+
+    /// <summary>One second's work.</summary>
+    public async Task TickAsync(CancellationToken cancellation)
+    {
+        if (link is null && IsDue(connectAt))
+        {
+            await ConnectAsync(cancellation).ConfigureAwait(false);
+        }
+
+        await TakeDataAsync().ConfigureAwait(false);
+        if (link is null)
+        {
+            return;
+        }
+
+        // Without a sim there is no need for data, but a download that has begun may finish.
+        if (loading is null && IsDue(loadAt))
+        {
+            loading = Task.Run(() => load(stopLoading.Token), stopLoading.Token);
+        }
+
+        try
+        {
+            var before = engine.TakenOverBy;
+            while (link.Messages.TryRead(out var message))
+            {
+                Handle(message);
+            }
+
+            // Loading a flight changes the mode too, and is reported right after. That is no takeover.
+            if (before is null && engine.TakenOverBy is { } mode)
+            {
+                log($"Something else set the sim's weather to {mode}, so we leave it alone until the next flight is loaded.");
+            }
+
+            if (link.Messages.Completion.IsCompleted)
+            {
+                await LoseSimAsync().ConfigureAwait(false);
+                return;
+            }
+
+            // The sim reports every second, so silence means it is busy. Then it can wait.
+            if (Aircraft is not null && clock.GetElapsedTime(seenAt) < Forgotten)
+            {
+                foreach (var command in engine.Step(clock.GetUtcNow(), Aircraft))
+                {
+                    await link.SendAsync(command).WaitAsync(cancellation).ConfigureAwait(false);
+                }
+            }
+        }
         catch (SimDisconnectedException)
         {
-            log("The sim has closed.");
-        }
-        finally
-        {
-            await stopLoading.CancelAsync().ConfigureAwait(false);
+            await LoseSimAsync().ConfigureAwait(false);
         }
     }
 
-    private async Task<bool> TakeAsync(Task<WeatherData> loading)
+    public async ValueTask DisposeAsync()
     {
-        string problem;
+        await stopLoading.CancelAsync().ConfigureAwait(false);
+        if (loading is not null)
+        {
+            // Not interested in the outcome, only in leaving nothing running.
+            await ((Task)loading).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
+
+        if (link is not null)
+        {
+            await link.DisposeAsync().ConfigureAwait(false);
+            link = null;
+        }
+
+        stopLoading.Dispose();
+    }
+
+    private bool IsDue(long timestamp) => clock.GetTimestamp() >= timestamp;
+
+    private long After(TimeSpan time) => clock.GetTimestamp() + (long)(time.TotalSeconds * clock.TimestampFrequency);
+
+    private async Task ConnectAsync(CancellationToken cancellation)
+    {
+        try
+        {
+            link = await connect().WaitAsync(cancellation).ConfigureAwait(false);
+            engine.Restart();
+            waiting = false;
+            log("Connected to Prepar3D.");
+        }
+        catch (SimDisconnectedException)
+        {
+            connectAt = After(ConnectInterval);
+            if (!waiting)
+            {
+                waiting = true;
+                log("Waiting for Prepar3D.");
+            }
+        }
+    }
+
+    private async Task LoseSimAsync()
+    {
+        log("The sim has closed.");
+        await link!.DisposeAsync().ConfigureAwait(false);
+        (link, Aircraft, connectAt) = (null, null, After(ConnectInterval));
+    }
+
+    private void Handle(SimMessage message)
+    {
+        engine.Handle(message);
+        switch (message)
+        {
+            case AircraftState state:
+                (Aircraft, seenAt) = (state, clock.GetTimestamp());
+                break;
+            case FlightLoaded:
+                log("A flight was loaded, so the weather is set again.");
+                break;
+            case SimException { Code: 14, Cause: SimCommand.SetObservation { Text: var text } } when text.StartsWith(SingleField.StationId, StringComparison.Ordinal):
+                log($"The sim refused this weather: {text}");
+                break;
+        }
+    }
+
+    private async Task TakeDataAsync()
+    {
+        if (loading is not { IsCompleted: true })
+        {
+            return;
+        }
+
+        string problem, summary;
         try
         {
             var data = await loading.ConfigureAwait(false);
             engine.Update(data.Reports, data.Model);
             problem = string.Join("; ", data.Problems);
+            summary = string.Join("; ", data.Problems.Select(p => p.Split(": ")[0]));
         }
         catch (SourceUnavailableException exception)
         {
-            problem = $"No weather data: {exception.Message}";
+            (problem, summary) = ($"No weather data: {exception.Message}", "none");
+        }
+        catch (Exception exception)
+        {
+            // A fault of ours. The weather we have is still better than none.
+            (problem, summary) = ($"Unexpected error, keeping the weather we have: {exception}", exception.Message);
         }
 
-        if (problem != lastProblem)
+        loading = null;
+        loadAt = After(problem.Length == 0 ? LoadInterval : RetryInterval);
+        // The reason often differs from one try to the next, which is not worth a line each.
+        if (summary != lastProblem)
         {
             log(problem.Length > 0 ? problem : "All weather sources work again.");
-            lastProblem = problem;
+            lastProblem = summary;
         }
-
-        return problem.Length == 0;
     }
 }

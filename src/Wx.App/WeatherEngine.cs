@@ -20,6 +20,15 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
     private static readonly TimeSpan ShortestStep = TimeSpan.FromSeconds(0.9);
     private static readonly TimeSpan LongestStep = TimeSpan.FromSeconds(2);
 
+    // However long we were not told, a move further than an aircraft flies in this time is a new place.
+    private static readonly TimeSpan LongestFlown = TimeSpan.FromSeconds(30);
+
+    // After loading a flight the sim is still setting its own weather and busy with scenery.
+    private static readonly TimeSpan SettleTime = TimeSpan.FromSeconds(5);
+
+    // Beyond this the weather lags behind. Following faster would mean steps of more than 4 kt.
+    private const double FastestSimRate = 4;
+
     private readonly ObservationEncoder encoder = new();
     private readonly Dictionary<string, Sent> sent = [];
     private readonly HashSet<string> missing = [];
@@ -29,6 +38,10 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
     private WeatherColumn? air;
     private bool newData;
     private bool started;
+    private bool paused;
+    private bool inMenu;
+    private bool settling;
+    private DateTimeOffset? settledUtc;
     private DateTimeOffset steppedUtc;
     private DateTimeOffset plannedUtc;
     private GeoPoint position;
@@ -47,12 +60,20 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
     /// <summary>Gives it new weather data. Nothing is sent before the first call.</summary>
     public void Update(IReadOnlyList<SurfaceReport> newReports, ModelAtmosphere newModel) => (reports, model, newData) = (newReports, newModel, true);
 
-    /// <summary>Tells it what the sim said. Only missing stations and mode changes matter.</summary>
+    /// <summary>Forgets what was sent, because the sim has: it was restarted or loaded a flight. Keeps the data.</summary>
+    public void Restart()
+    {
+        sent.Clear();
+        (air, plan, TakenOverBy, started, paused, inMenu) = (null, null, null, false, false, false);
+        (settling, settledUtc) = (true, null);
+    }
+
+    /// <summary>Tells it what the sim said.</summary>
     public void Handle(SimMessage message)
     {
         switch (message)
         {
-            case SimException { Code: 14, Cause: SimCommand.SetObservation { Text: var text } }:
+            case SimException { Code: 14, Cause: SimCommand.SetObservation { Text: var text } } when !text.StartsWith(SingleField.StationId, StringComparison.Ordinal):
                 // Choose others at once: a missing station leaves a gap in the weather.
                 newData |= missing.Add(text[..text.IndexOf(' ', StringComparison.Ordinal)]);
                 break;
@@ -61,29 +82,63 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
             case WeatherModeChanged changed when started && changed.Mode != OurMode:
                 TakenOverBy = changed.Mode;
                 break;
+
+            case PauseChanged change:
+                paused = change.Paused;
+                break;
+            case SimRunningChanged change:
+                inMenu = !change.Running;
+                break;
+            case FlightLoaded:
+                // Neither pause nor menus change with it. The sim reports those by themselves.
+                var (wasPaused, wasInMenu) = (paused, inMenu);
+                Restart();
+                (paused, inMenu) = (wasPaused, wasInMenu);
+                break;
         }
     }
 
     public IReadOnlyList<SimCommand> Step(DateTimeOffset now, AircraftState aircraft)
     {
-        if (reports is null || model is null || TakenOverBy is not null || (started && now - steppedUtc < ShortestStep))
+        var elapsed = now - steppedUtc;
+        if (reports is null || model is null || TakenOverBy is not null || (started && elapsed >= TimeSpan.Zero && elapsed < ShortestStep))
         {
             return [];
         }
 
-        var elapsed = now - steppedUtc;
+        // Nobody flies through the air in these, so nothing may change. It goes on from where it was.
+        if (paused || inMenu || aircraft.Slewing)
+        {
+            return [];
+        }
+
+        if (settling)
+        {
+            settledUtc ??= now + SettleTime;
+            if (now < settledUtc && settledUtc - now <= SettleTime)
+            {
+                return [];
+            }
+
+            settling = false;
+        }
+
+        // The limits are for the time the aircraft lives in. A negative time means the PC's clock was set back.
+        var simRate = Math.Clamp(aircraft.SimRate, 0, FastestSimRate);
+        var stepS = Math.Clamp(elapsed.TotalSeconds, 0, LongestStep.TotalSeconds) * simRate;
+        var flownS = Math.Clamp(elapsed.TotalSeconds, 0, LongestFlown.TotalSeconds) * Math.Max(aircraft.SimRate, 1);
         var before = position;
         position = GeoPoint.FromDegrees(aircraft.LatitudeDeg, aircraft.LongitudeDeg);
-        var starting = air is null || position.DistanceM(before) > JumpM + (FastestAircraftMps * elapsed.TotalSeconds);
+        var starting = air is null || position.DistanceM(before) > JumpM + (FastestAircraftMps * flownS);
         steppedUtc = now;
-        if (starting || newData || now - plannedUtc >= options.PositionCheck)
+        if (starting || newData || now < plannedUtc || now - plannedUtc >= options.PositionCheck)
         {
             var field = new WeatherField(reports, model, now);
             plan = strategy.Plan(new PlanRequest(field, position, aircraft.GroundAltitudeM, aircraft.HeadingTrueRad, now, starting, newData, missing.Contains));
             (plannedUtc, newData) = (now, false);
         }
 
-        air = starting ? plan!.Air : ColumnSmoother.Step(air!, plan!.Air, Math.Min(elapsed.TotalSeconds, LongestStep.TotalSeconds), options.Limits);
+        air = starting ? plan!.Air : ColumnSmoother.Step(air!, plan!.Air, stepS, options.Limits);
 
         var commands = new List<SimCommand>();
         if (!started)

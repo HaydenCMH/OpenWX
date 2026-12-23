@@ -265,6 +265,152 @@ public class EngineTests
         Assert.Equal(first.Commands, second.Commands);
     }
 
+    [Fact]
+    public void NothingChangesWhileNobodyFlies()
+    {
+        var engine = Engine(Depiction.SingleField);
+        engine.Update([Report("KAAA", Home, 9040)], Model);
+        Run(engine, 0, 10);
+        engine.Update([Report("KAAA", Home, 27020)], Model);
+
+        engine.Handle(new PauseChanged(true));
+        Assert.Empty(Run(engine, 10, 600));
+        engine.Handle(new PauseChanged(false));
+        engine.Handle(new SimRunningChanged(false));
+        Assert.Empty(Run(engine, 610, 60));
+        engine.Handle(new SimRunningChanged(true));
+        Assert.Empty(engine.Step(Noon.AddSeconds(670), Aircraft(Home, 200) with { Slewing = true }));
+
+        // It goes on from where it was, however long that took: at most 2 s of change, so from 40 kt to 38.
+        Assert.StartsWith("GLOB 000000Z 09038KT", Assert.Single(Run(engine, 671, 1)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AfterALongPauseADistantPlaceIsANewOne()
+    {
+        var engine = Engine(Depiction.SingleField);
+        var away = Home.Toward(1, 500_000);
+        engine.Update([Report("KAAA", Home, 9040), Report("KBBB", away, 27020)], Model);
+        Run(engine, 0, 5);
+        engine.Handle(new PauseChanged(true));
+        engine.Handle(new PauseChanged(false));
+        var text = engine.Step(Noon.AddHours(1), Aircraft(away, 200)).OfType<SimCommand.SetObservation>().Single().Text;
+        Assert.StartsWith("GLOB 000000Z 27020KT", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0.5, "0903")] // 39.5 kt, which the string rounds.
+    [InlineData(4, "09036")]
+    [InlineData(16, "09036")] // Does not try to keep up.
+    public void ChangesKeepPaceWithTheSim(double simRate, string wind)
+    {
+        var engine = Engine(Depiction.SingleField);
+        engine.Update([Report("KAAA", Home, 9040)], Model);
+        Run(engine, 0, 10);
+        engine.Update([Report("KAAA", Home, 27020)], Model);
+        var sent = Enumerable.Range(10, simRate < 1 ? 2 : 1).SelectMany(s => engine.Step(Noon.AddSeconds(s), Aircraft(Home, 200) with { SimRate = simRate }))
+            .OfType<SimCommand.SetObservation>().Last().Text;
+        Assert.StartsWith("GLOB 000000Z " + wind, sent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ANewFlightGetsTheWeatherAgain()
+    {
+        var engine = Engine(Depiction.StationGrid);
+        engine.Update([Report("KAAA", Home, 9040)], Model);
+        Run(engine, 0, 10);
+        engine.Handle(new WeatherModeChanged(WeatherMode.Theme));
+        engine.Handle(new FlightLoaded());
+        engine.Handle(new WeatherModeChanged(WeatherMode.Theme)); // Also when it comes later.
+        Assert.Null(engine.TakenOverBy);
+        Assert.Empty(Run(engine, 11, 5)); // Let the sim finish first.
+        Assert.IsType<SimCommand.SetModeCustom>(engine.Step(Noon.AddSeconds(16), Aircraft(Home, 200))[0]);
+    }
+
+    [Fact]
+    public void ARefusedGlobalStateDoesNotStopTheWeather()
+    {
+        var engine = Engine(Depiction.SingleField);
+        engine.Update([Report("KAAA", Home, 9040)], Model);
+        Run(engine, 0, 5);
+        engine.Handle(new SimException(14, 5, 0, new SimCommand.SetObservation(0, "GLOB 000000Z")));
+        engine.Update([Report("KAAA", Home, 27020)], Model);
+        Assert.NotEmpty(Run(engine, 10, 5));
+    }
+
+    [Fact]
+    public void KeepsGoingWhenThePcClockIsSetBack()
+    {
+        var engine = Engine(Depiction.SingleField);
+        engine.Update([Report("KAAA", Home, 9040)], Model);
+        Run(engine, 0, 10);
+        engine.Update([Report("KAAA", Home, 27020)], Model);
+        Assert.NotEmpty(Run(engine, -3600, 5));
+    }
+
+    [Fact]
+    public async Task TheHostComesBackWithTheSimAndStopsWhenAsked()
+    {
+        var clock = new VirtualClock(Noon);
+        var log = new List<string>();
+        var sims = new Queue<FakeSimLink?>([null, new FakeSimLink(Aircraft(Home, 200)), new FakeSimLink(Aircraft(Home, 200))]);
+        var used = sims.OfType<FakeSimLink>().ToArray();
+        var loads = 0;
+        var host = new WeatherHost(
+            () => sims.Dequeue() is { } sim ? Task.FromResult<ISimLink>(sim) : throw new SimDisconnectedException("not running"),
+            Engine(Depiction.SingleField),
+            async stop =>
+            {
+                switch (loads++)
+                {
+                    case 0:
+                        return new WeatherData([Report("KAAA", Home, 9040)], Model, []);
+                    case 1:
+                        throw new InvalidOperationException("a bug");
+                    default:
+                        await Task.Delay(Timeout.Infinite, stop);
+                        throw new InvalidOperationException("never");
+                }
+            },
+            clock,
+            log.Add);
+
+        await FlyAsync(20, used[0]);
+        Assert.NotEmpty(used[0].Sent);
+        used[0].Quit(crashed: false);
+        await FlyAsync(400, used[1]); // Past the second load, which fails, and into the third, which hangs.
+        Assert.IsType<SimCommand.SetModeGlobal>(used[1].Sent[0]);
+        Assert.Equal(["Waiting for Prepar3D.", "Connected to Prepar3D.", "The sim has closed.", "Connected to Prepar3D."], log.Take(4));
+        Assert.StartsWith("Unexpected error", Assert.Single(log.Skip(4)), StringComparison.Ordinal);
+        Assert.Equal(3, loads);
+
+        await host.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+        await Assert.ThrowsAsync<SimDisconnectedException>(() => used[0].SendAsync(new SimCommand.SetModeGlobal()));
+
+        async Task FlyAsync(int seconds, FakeSimLink sim)
+        {
+            for (var i = 0; i < seconds; i++)
+            {
+                sim.Say(Aircraft(Home, 200));
+                clock.Advance(TimeSpan.FromSeconds(1));
+                await host.TickAsync(CancellationToken.None);
+                await Task.Delay(i < 20 || i % 60 == 0 ? 5 : 0);
+            }
+        }
+    }
+
+    /// <summary>M4's exit check, except for memory, which cannot be told apart from that of other tests here.</summary>
+    [Theory]
+    [InlineData(Depiction.SingleField)]
+    [InlineData(Depiction.StationGrid)]
+    public async Task SurvivesFourHoursOfTrouble(Depiction depiction)
+    {
+        var output = new StringWriter();
+        var command = new EnduranceCommand(Path.Combine(AppContext.BaseDirectory, "fixtures", "replay", "ocean"), new SourceOptions(), seed: 1);
+        var result = await command.RunAsync(new EngineOptions { Depiction = depiction }, output, checkMemory: false);
+        Assert.True(result.Passed, output.ToString());
+    }
+
     private static ReplayCommand Replay(string track) =>
         new(Path.Combine(AppContext.BaseDirectory, "fixtures", "replay", track), new SourceOptions().GfsLevelsHpa);
 

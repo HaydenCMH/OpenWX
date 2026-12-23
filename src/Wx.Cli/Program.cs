@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Wx.Cli;
 using Wx.Core;
@@ -16,6 +17,8 @@ const string Usage = """
 
     wxctl replay [PATH...]                          Fly recorded weather through a stand-in for the sim, in both cloud modes, and fail
                                                     if anything changes too fast (default: the two tracks in tests/fixtures/replay)
+    wxctl replay --faults [--seed N] [PATH]         Fly 4 hours in which the network, the disk and the sim fail again and again, and fail
+                                                    on any unhandled error, wrong weather or growing memory (default: the ocean track)
 
     wxctl probe strings [--out DIR]                 Inject test strings, read them back, show the differences (about 2 minutes)
     wxctl probe clouds --label NAME [--out DIR]     Change clouds step by step and measure stutter (about 75 seconds)
@@ -39,11 +42,11 @@ for (var i = 0; i < args.Length; i++)
     {
         words.Add(args[i]);
     }
-    else if (args[i] == "--lift")
+    else if (args[i] is "--lift" or "--faults")
     {
         options[args[i]] = "";
     }
-    else if (args[i] is "--label" or "--out" or "--cache" or "--lat" or "--lon" or "--alt" or "--ground" or "--minutes" or "--depiction" && i + 1 < args.Length)
+    else if (args[i] is "--label" or "--out" or "--cache" or "--lat" or "--lon" or "--alt" or "--ground" or "--minutes" or "--depiction" or "--seed" && i + 1 < args.Length)
     {
         options[args[i]] = args[++i];
     }
@@ -55,6 +58,27 @@ for (var i = 0; i < args.Length; i++)
 
 var probe = words is ["probe", _, ..] ? words[1] : "";
 var stationIds = words.Skip(words is ["fetch", ..] ? 1 : 2).Select(id => id.ToUpperInvariant()).ToArray();
+if (words is ["replay", ..] && options.ContainsKey("--faults"))
+{
+    try
+    {
+        // One after the other, so that the memory measured belongs to one of them.
+        var passed = true;
+        foreach (var depiction in Enum.GetValues<Depiction>())
+        {
+            Console.WriteLine($"faults, {depiction}");
+            var command = new EnduranceCommand(words.ElementAtOrDefault(1) ?? Path.Combine("tests", "fixtures", "replay", "ocean"), new SourceOptions(), int.Parse(options.GetValueOrDefault("--seed", "1"), CultureInfo.InvariantCulture));
+            passed &= (await command.RunAsync(new EngineOptions { Depiction = depiction }, Console.Out, checkMemory: true)).Passed;
+        }
+
+        return passed ? 0 : 1;
+    }
+    catch (IOException exception)
+    {
+        return Fail(exception.Message, 1);
+    }
+}
+
 if (words is ["replay", ..])
 {
     var tracks = words.Count > 1 ? words.Skip(1) : [Path.Combine("tests", "fixtures", "replay", "short"), Path.Combine("tests", "fixtures", "replay", "ocean")];
@@ -115,8 +139,16 @@ if (words is ["plan"] or ["run"])
             e.Cancel = true;
             stop.Cancel();
         };
-        await using var sim = await SimConnectLink.ConnectAsync("P3D Live Weather");
-        await live.RunAsync(sim, stop.Token);
+        bool Stop()
+        {
+            stop.Cancel();
+            return true;
+        }
+
+        // Closing the window or signing out: stop properly, for which Windows allows a few seconds.
+        using var hangUp = PosixSignalRegistration.Create(PosixSignal.SIGHUP, c => c.Cancel = Stop());
+        using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, c => c.Cancel = Stop());
+        await live.RunAsync(async () => await SimConnectLink.ConnectAsync("P3D Live Weather"), stop.Token);
         return 0;
     }
     catch (Exception exception) when (exception is SimDisconnectedException or SourceUnavailableException or JsonException or ArgumentException or FormatException)

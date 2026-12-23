@@ -9,8 +9,7 @@ namespace Wx.Cli;
 internal sealed class LiveCommands : IDisposable
 {
     private readonly HttpClient http = RetryingHttp.CreateClient();
-    private readonly MetarSource metars;
-    private readonly GfsSource gfs;
+    private readonly WeatherLoader loader;
     private readonly StationSource stations;
     private readonly EngineOptions options;
     private readonly TextWriter output;
@@ -19,7 +18,8 @@ internal sealed class LiveCommands : IDisposable
     {
         var retrying = new RetryingHttp(http, TimeProvider.System, Random.Shared);
         var downloader = new CachedDownloader(retrying, sources.CacheDirectory, TimeProvider.System);
-        (metars, gfs, stations) = (new MetarSource(downloader, sources), new GfsSource(retrying, sources, TimeProvider.System), new StationSource(downloader, sources));
+        loader = new WeatherLoader(new MetarSource(downloader, sources), new GfsSource(retrying, sources, TimeProvider.System));
+        stations = new StationSource(downloader, sources);
         (this.options, this.output) = (options, output);
     }
 
@@ -29,7 +29,7 @@ internal sealed class LiveCommands : IDisposable
     public async Task PlanAsync(double latitudeDeg, double longitudeDeg, double altitudeM, double groundM)
     {
         var engine = await CreateEngineAsync();
-        var data = await LoadAsync(CancellationToken.None);
+        var data = await loader.LoadAsync(CancellationToken.None);
         engine.Update(data.Reports, data.Model);
         var now = DateTimeOffset.UtcNow;
         var point = GeoPoint.FromDegrees(latitudeDeg, longitudeDeg);
@@ -51,11 +51,10 @@ internal sealed class LiveCommands : IDisposable
     }
 
     /// <summary>Keeps the sim's weather live until cancelled, and prints a line a minute.</summary>
-    public async Task RunAsync(ISimLink link, CancellationToken cancellation)
+    public async Task RunAsync(Func<Task<ISimLink>> connect, CancellationToken cancellation)
     {
-        var engine = await CreateEngineAsync();
-        var host = new WeatherHost(link, engine, LoadAsync, TimeProvider.System, text => output.WriteLine($"{DateTime.UtcNow:HH:mm:ss}Z {text}"));
-        var ticks = 0;
+        var (engine, ticks) = (await CreateEngineAsync(), 0);
+        await using var host = new WeatherHost(connect, engine, loader.LoadAsync, TimeProvider.System, Log);
         output.WriteLine($"Showing live weather as {options.Depiction}. Press Ctrl+C to stop.");
         await host.RunAsync(
             () =>
@@ -63,26 +62,20 @@ internal sealed class LiveCommands : IDisposable
                 if (host.Aircraft is { } aircraft && engine.Air is { } air && ticks++ % 60 == 10)
                 {
                     var meant = air.At(aircraft.AltitudeM);
-                    output.WriteLine(
-                        $"{DateTime.UtcNow:HH:mm:ss}Z {aircraft.LatitudeDeg:F2}, {aircraft.LongitudeDeg:F2}, {aircraft.AltitudeM / Units.MetresPerFoot:F0} ft: " +
+                    Log($"{aircraft.LatitudeDeg:F2}, {aircraft.LongitudeDeg:F2}, {aircraft.AltitudeM / Units.MetresPerFoot:F0} ft: " +
                         $"wind {Wind(WindVector.FromDirection(aircraft.AmbientWindFromRad, aircraft.AmbientWindMps))} (sent {Wind(meant.Wind)}), " +
                         $"{aircraft.AmbientTemperatureK - Units.ZeroCelsiusK:F0} C (sent {meant.TemperatureK - Units.ZeroCelsiusK:F0}), " +
                         $"{aircraft.SeaLevelPressurePa / Units.PascalsPerHectopascal:F1} hPa (sent {air.PressurePa / Units.PascalsPerHectopascal:F1})");
                 }
             },
             cancellation);
+        output.WriteLine("Stopped. The sim keeps the last weather.");
     }
+
+    private void Log(string text) => output.WriteLine($"{DateTime.UtcNow:HH:mm:ss}Z {text}");
 
     private static string Wind(WindVector wind) => $"{Units.RadiansToDegrees(wind.FromRad):F0}/{wind.SpeedMps / Units.MpsPerKnot:F0}";
 
     private async Task<WeatherEngine> CreateEngineAsync() =>
         new(options, options.Depiction == Depiction.SingleField ? new SingleField(options) : new StationGrid(options, (await stations.GetAsync()).Value));
-
-    private async Task<WeatherData> LoadAsync(CancellationToken cancellation)
-    {
-        var surface = await metars.GetAsync(cancellation);
-        var model = await gfs.GetAsync(cancellation);
-        string?[] problems = [surface.Error, model.Error];
-        return new WeatherData(surface.Value.Reports, model.Model, [.. problems.OfType<string>().Select(p => $"using older data: {p}")]);
-    }
 }
