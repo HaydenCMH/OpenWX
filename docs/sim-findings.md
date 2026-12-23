@@ -115,7 +115,8 @@ Longest frame after each action, `CloudQuality=4`, about 60 stations already set
 
 - Wind, temperature and pressure at the aircraft matched what was sent in both modes: 331/15, 13 C, 1011.5 hPa.
 - `SingleField`: longest frame 122 ms at the start (71-75 ms the first time), then 25 ms.
-- `StationGrid`: one freeze of 1.2-1.5 s at the start, then 25 ms once set up. No synthetic station was needed there.
+- **Smoothing works in the sim.** A made-up METAR change at KRND, from `33015KT CLR 13/05 A2990` to `15025KT 5SM OVC040 25/15 A2955`, about 22:03Z: the wind took 40 s to turn, the fastest changes in 10 s were 11 kt, 2.0 C and 1.0 hPa, and no frame was longer than 70 ms in either mode after the start.
+- `StationGrid`: one freeze of 1.2-2.1 s at the start, then 25 ms once set up. No synthetic station was needed there.
 - Not seen yet: either mode in flight, or `StationGrid` with legacy clouds.
 
 ## Changes over time
