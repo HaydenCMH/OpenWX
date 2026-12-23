@@ -170,7 +170,7 @@ Seen in window captures (about 20:30-20:45Z), nine stations 10 NM apart, aircraf
   | `2CU018` | the same as the row above |
 
   Read-back lists every layer either way. So `SingleField` sends the ceiling as the lowest layer, with the cover of the thickest layer, and leaves out what is below it. `8ST057 8ST069` with rain, for `FEW009 BKN048 OVC060`, gave an overcast and falling rain. So did `8ST050` with a `CB` just above it.
-- **Climb through that sky**, KMIE, 23:36-23:40Z, `wxctl run` live, `4950NDV 8ST057&ST000RNMR000N 8ST069&ST000RNMR000N`. The aircraft was held still at 17 heights and photographed at 15. Heights are above the airport (937 ft); `ST057` is 4,760 ft above it.
+- **Climb through that sky**, KMIE, 23:36-23:40Z, `wxctl run` live, `4950NDV 8ST057&ST000RNMR000N 8ST069&ST000RNMR000N`. The aircraft was held still and photographed at 15 heights. Heights are above the airport (937 ft); `ST057` is 4,760 ft above it.
 
   | Height, ft | Seen |
   |---|---|
