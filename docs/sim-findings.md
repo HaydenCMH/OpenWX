@@ -56,7 +56,7 @@ Aircraft on the runway at KMIE, 23:05-23:25Z, global mode, `CloudQuality=4`. Pai
 - **Read-back does not show this.** It says `+RA` either way.
 - Sent the way the engine does, a near-copy first, rain still falls (1.2-1.7%).
 - `10000NDV` gave a clear sky with unlimited visibility and no exception. The encoder uses `KM` from 10 km up, so it never sends that.
-- Open: the low sun ahead shone through `8ST069` over `6ST057` in most captures, with rain or without, though the first ones, with much the same sky, were grey. Perhaps gaps in the clouds.
+- The sun shone through reported overcasts in these captures. That was the missing upper layers: see "Volumetric clouds".
 - Not looked at: rain seen from the air, between or above the layers, and with legacy clouds.
 
 ## Real METARs
@@ -161,6 +161,15 @@ Seen in window captures (about 20:30-20:45Z), nine stations 10 NM apart, aircraf
   - `CLR` then `8ST040`: sky stays clear, ground stays sunny. Then `CLR`: the overcast's shadow appears under a clear sky. Then `3CU040` after `8ST080`: the overcast is drawn, not the cumulus.
   - Sending the same strings again changes nothing. Nor does a wind-only change (`27010KT` to `27011KT`).
   - Changing the cloud base by 100 ft redraws, and shows the state before it, which looks right.
+- **Only the lowest layer is drawn.** On the runway at KMIE, 23:25-23:40Z, global mode, `40KM`, each sky sent twice. Same result in both of two passes, judged by the light on the ground:
+
+  | Layers | Seen |
+  |---|---|
+  | `8ST069`; `6ST057 8ST069`; `8ST018 2CU069`; `8ST069 1CI250` | overcast, ground in shade |
+  | `2CU018 8ST069`; `2ST018 8ST069`; `2CU018 6ST057 8ST069` | sun, shadows, blue sky with the thin layer only |
+  | `2CU018` | the same as the row above |
+
+  Read-back lists every layer either way. So `SingleField` sends the ceiling as the lowest layer, with the cover of the thickest layer, and leaves out what is below it. `8ST057 8ST069` with rain, for `FEW009 BKN048 OVC060`, gave an overcast and falling rain. So did `8ST050` with a `CB` just above it. Not seen: skies from the air, above the lowest layer.
 - A merge (5 s, watched for 20 s; 15 s, watched for 20 s) causes no redraw at all.
 - **Workaround, confirmed:** send a near-copy, wait, then send the real sky. `8ST040` then `8ST041` works with gaps of 0.2, 0.5, 1 and 3 s, but not in the same burst. For a clear sky, `1CI390` then `CLR` works with 0.2, 0.5 and 1 s.
   - Side effect: the first send draws the state before it, so an unrelated sky can flash up for the length of the gap. Two redraws also cost more: longest frame 83-90 ms.
