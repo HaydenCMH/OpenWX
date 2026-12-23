@@ -42,6 +42,7 @@ internal static class FetchCommand
             output.WriteLine($"METAR:   {report.RawText}");
             output.WriteLine($"P3D:     {new ObservationEncoder().Encode(weather.Observation)}");
             output.WriteLine($"derived: {(weather.Derived.Count == 0 ? "nothing" : string.Join("; ", weather.Derived))}");
+            output.WriteLine($"left out: {(weather.LeftOut.Count == 0 ? "nothing" : string.Join(' ', weather.LeftOut))}");
         }
 
         return allFound;

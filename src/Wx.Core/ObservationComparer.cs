@@ -6,7 +6,7 @@ public static class ObservationComparer
     private const double SpeedToleranceMps = 0.6 * Units.MpsPerKnot;
     private const double DirectionToleranceRad = 1.1 * Math.PI / 180;
     private const double TemperatureToleranceK = 0.6;
-    private const double PressureTolerancePa = 60;
+    private const double PressureTolerancePa = 20; // half of 0.01 inHg, and a little
     private const double AltitudeToleranceM = 55 * Units.MetresPerFoot;
 
     public static IReadOnlyList<string> Compare(SimObservation sent, SimObservation read)
@@ -40,7 +40,11 @@ public static class ObservationComparer
         });
         Each("visibility", sent.Visibility, read.Visibility, (name, a, b) =>
             Check($"{name} (m)", a.VisibilityM, b.VisibilityM, Math.Max(100, a.VisibilityM * 0.05)));
-        Same("conditions", string.Join(' ', sent.Conditions), string.Join(' ', read.Conditions));
+        if (sent.Conditions.Count > 0)
+        {
+            Same("conditions", string.Join(' ', sent.Conditions), string.Join(' ', read.Conditions));
+        }
+
         if (sent.SkyClear && read.Clouds.Count > 0)
         {
             differences.Add($"cloud layers: sent clear sky, read {read.Clouds.Count}");
@@ -61,7 +65,14 @@ public static class ObservationComparer
         });
         if (sent.PressurePa is not null)
         {
-            Check("pressure (Pa)", sent.PressurePa, read.PressurePa, PressureTolerancePa);
+            // The sim reads pressure back in whole hPa with the decimals dropped. Its conversion runs
+            // about 1 Pa below ours, so 1000.00 hPa comes back as 999.
+            var droppedPa = sent.PressurePa - read.PressurePa;
+            var isWholeHpa = read.PressurePa % Units.PascalsPerHectopascal == 0;
+            if (!(isWholeHpa && droppedPa is >= 0 and <= 101))
+            {
+                Check("pressure (Pa)", sent.PressurePa, read.PressurePa, PressureTolerancePa);
+            }
         }
 
         Each("aloft", sent.Aloft, read.Aloft, (name, a, b) =>

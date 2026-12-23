@@ -24,9 +24,35 @@ from `wxctl probe`. "Read back" means the string from `WeatherRequestObservation
 - **An invalid string is not rejected.** `QWXA 000000Z THIS IS NOT WEATHER` raised no exception within 1 s and reset the station to `18000KT ... 100KM ... CLR 15/12 Q1013`. Our encoder is the only safeguard.
 - Visibility takes `0800NDV` and `05000NDV`; they read back as `0800` and `5000`.
 - The base of the first visibility layer is ignored: `&B0` came back as `&B-2156`, which is 1,500 m below sea level.
-- `FG` was dropped (sent with `0800NDV`); `+TSRA` with a rain cloud was kept.
+- **The conditions section is ignored.** The sim writes its own on read-back, from the cloud layers and the surface temperature. `FG`, `BR`, `BLSN` and `DCFG` were dropped. See "Precipitation".
 - Cloud turbulence `N` on `CU` and `ST` often comes back as `L` or `M`, and differs between identical sends. It stayed `N` on `CI`. `H` on a `CB` was kept.
-- Pressure reads back as whole hPa, but `A2980` gave 1009.4 hPa ambient and `A2990` in global mode gave 1012.5, so the finer value is used.
+- The top of a `CB` sent as `A` came back as `A`, and its turbulence sent as `N` came back as `H` or `S`.
+- The variable-wind range is re-centred on the mean wind, keeping its width: `03007KT 340V060` read back `350V070`.
+- Pressure reads back as whole hPa with the decimals dropped, not rounded: `A2988` (1011.85) gave `Q1011`, and `A2953` (1000.00) gave `Q0999`. Even so, `A2980` gave 1009.4 hPa ambient and `A2990` in global mode gave 1012.5, so the finer value is used.
+
+## Precipitation
+
+51 combinations at a test station 180 NM away, `QWXZ 000000Z 27010KT 5000NDV <conditions> 8ST020&ST000RNM<type>000N <temp> A2992`, at `05/03`, `00/-01` and `-05/-06`. From read-back only; nobody has looked at the sky.
+
+- **The cloud layer alone decides it.** Leaving the conditions out gave the same result as sending them.
+
+| Cloud type sent | Conditions read at 5 C and 0 C | At -5 C |
+|---|---|---|
+| `R` rain | `RA` | `FZRA` |
+| `S` snow | `SN` | `SN` |
+| `F` freezing rain | `SN`, and the cloud becomes `S` | `SN` |
+| `H` hail | `RA`, and the cloud becomes `R` | `FZRA` |
+
+- So send `R` for freezing rain, never `F`, which turns it into snow. Freezing rain reported at exactly 0 C shows as rain. Hail, ice pellets and drizzle can only be rain, and snow grains only snow.
+- Thunder comes from the `CB`: with no conditions sent, a `CB` without precipitation read back `TS`, and one with moderate rain `TSRA`.
+
+## Real METARs
+
+`probe airports`, 20:54Z, weather sent for the airports' own stations.
+
+- The five nearest (KRND, KSAT, KSSF, KBAZ, KSKF) matched. All were clear and windy, so this covers wind, gusts, visibility, temperature and pressure only.
+- Seventeen distant airports, chosen for rain, snow, thunder, freezing rain, fog, dust and smoke, matched too. The comparison allows for cloud turbulence, dropped pressure decimals and the sim writing its own conditions.
+- At the aircraft, 1 NM from KRND (`31017G22KT`, 15 C, 1011.5 hPa): 313/17 and later 313/22 kt, 15.0 C, 1011.5 hPa. Gusts are the likely reason for the change in speed.
 
 ## Changes over time
 

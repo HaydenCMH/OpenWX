@@ -43,11 +43,12 @@ internal sealed class AirportProbe(ProbeSession session, ProbeReport report, Tim
             report.Heading($"{airport.Metar.StationId}, {airport.Position.DistanceM(home) / 1852:F0} NM away");
             report.Line($"METAR:   {airport.RawText}");
             report.Line($"derived: {(weather.Derived.Count == 0 ? "nothing" : string.Join("; ", weather.Derived))}");
+            report.Line($"left out: {(weather.LeftOut.Count == 0 ? "nothing" : string.Join(' ', weather.LeftOut))}");
             report.Line($"sent:    {text}");
             var read = await session.ReadAsync(id => new SimCommand.RequestStation(id, airport.Metar.StationId));
             report.Line($"read:    {read ?? "no answer"}");
             var problems = session.ExceptionsFor([packetId]).Select(e => e.Name).ToList();
-            problems.AddRange(read is null ? ["no read-back"] : Compare(weather.Observation, read));
+            problems.AddRange(read is null ? ["no read-back"] : Compare(text, read));
             matches += problems.Count == 0 ? 1 : 0;
             report.Line(problems.Count == 0 ? "MATCH" : "DIFFERENT");
             foreach (var problem in problems)
@@ -66,11 +67,11 @@ internal sealed class AirportProbe(ProbeSession session, ProbeReport report, Tim
         return matches == sent.Count;
     }
 
-    private static IEnumerable<string> Compare(SimObservation sent, string read)
+    private static IEnumerable<string> Compare(string sent, string read)
     {
         // The sim replaces cloud turbulence "none" with a random light or moderate (docs/sim-findings.md).
         var decoded = ObservationDecoder.Decode(read);
-        return ObservationComparer.Compare(WithoutCloudTurbulence(sent), WithoutCloudTurbulence(decoded.Observation))
+        return ObservationComparer.Compare(WithoutCloudTurbulence(ObservationDecoder.Decode(sent).Observation), WithoutCloudTurbulence(decoded.Observation))
             .Concat(decoded.Unrecognised.Select(u => $"not understood: {u}"));
     }
 

@@ -1,9 +1,13 @@
 namespace Wx.Core;
 
 /// <param name="Derived">What the METAR did not say and we filled in.</param>
-public sealed record ConvertedMetar(SimObservation Observation, IReadOnlyList<string> Derived);
+/// <param name="LeftOut">Weather groups P3D cannot show. Fog and the like still act through visibility.</param>
+public sealed record ConvertedMetar(SimObservation Observation, IReadOnlyList<string> Derived, IReadOnlyList<string> LeftOut);
 
-/// <summary>Expresses a METAR in the terms P3D understands.</summary>
+/// <summary>
+/// Expresses a METAR in the terms P3D understands. P3D ignores present-weather groups: it takes
+/// precipitation from a cloud layer, thunder from a CB, and turns rain to freezing rain below 0 C.
+/// </summary>
 public static class MetarConverter
 {
     // A METAR stops counting at 10 km or 10 miles; this is a typical clear-air value.
@@ -14,23 +18,24 @@ public static class MetarConverter
     public static ConvertedMetar Convert(Metar metar)
     {
         var derived = new List<string>();
-        var weather = metar.Weather
-            .Where(w => !w.Contains("VC", StringComparison.Ordinal))
-            .Select(w => Resolve(w, metar.TemperatureK))
-            .ToArray();
-        var clouds = ToClouds(metar, weather, derived);
+
+        // METARs list the main group first. Those with VC are only nearby.
+        var here = metar.Weather.Where(w => !w.Contains("VC", StringComparison.Ordinal)).ToArray();
+        var main = here.FirstOrDefault(w => ToPrecipitation(w, metar.TemperatureK) is not null);
+        var thunder = here.FirstOrDefault(w => w.Contains("TS", StringComparison.Ordinal));
+        var clouds = ToClouds(metar, main is null ? null : ToPrecipitation(main, metar.TemperatureK), thunder is not null, derived);
+        string?[] shown = clouds.Count == 0 ? [] : [main, thunder];
 
         var observation = new SimObservation(metar.StationId)
         {
             SurfaceWind = ToSurfaceWind(metar.Wind, derived),
             Visibility = metar.Visibility is null ? [] : [new VisibilityLayer(ToVisibilityM(metar.Visibility, derived))],
-            Conditions = [.. weather.Select(ToSimSpelling)],
             Clouds = clouds,
             SkyClear = metar.Clouds is { Count: 0 },
             Temperatures = ToTemperature(metar, derived),
             PressurePa = metar.PressurePa,
         };
-        return new ConvertedMetar(observation, derived);
+        return new ConvertedMetar(observation, derived, [.. metar.Weather.Where(w => !shown.Contains(w))]);
     }
 
     private static SurfaceWind? ToSurfaceWind(MetarWind? wind, List<string> derived)
@@ -79,7 +84,7 @@ public static class MetarConverter
         return [new TemperatureLayer(temperatureK, Math.Min(temperatureK, metar.DewPointK ?? temperatureK - DefaultDewPointSpreadK))];
     }
 
-    private static List<CloudLayer> ToClouds(Metar metar, string[] weather, List<string> derived)
+    private static List<CloudLayer> ToClouds(Metar metar, Precipitation? precipitation, bool thunder, List<string> derived)
     {
         var measured = (metar.Clouds ?? []).Where(c => c.BaseM is not null).ToArray();
         if (measured.Length == 0)
@@ -90,15 +95,20 @@ public static class MetarConverter
         derived.Add("cloud types");
         var clouds = measured.Select(c => new CloudLayer(ToType(c), c.Oktas, c.BaseM!.Value, c.Convective == ConvectiveCloud.Cumulonimbus ? CloudTop.Anvil : CloudTop.Round)).ToList();
 
-        // P3D draws precipitation from a cloud layer: storm cloud if there is one, else the thickest.
-        if (weather.Select(ToPrecipitation).FirstOrDefault(p => p is not null) is { } precipitation)
+        // Storm cloud if there is one, else the thickest.
+        var source = clouds.FindIndex(c => c.Type == CloudType.CB);
+        if (source < 0)
         {
-            var source = clouds.FindIndex(c => c.Type == CloudType.CB);
-            if (source < 0)
-            {
-                source = clouds.IndexOf(clouds.MaxBy(c => c.Oktas)!);
-            }
+            source = clouds.IndexOf(clouds.MaxBy(c => c.Oktas)!);
+        }
 
+        if (thunder)
+        {
+            clouds[source] = clouds[source] with { Type = CloudType.CB, Top = CloudTop.Anvil };
+        }
+
+        if (precipitation is not null)
+        {
             clouds[source] = clouds[source] with { PrecipitationType = precipitation.Type, PrecipitationRate = precipitation.Rate };
         }
 
@@ -116,7 +126,7 @@ public static class MetarConverter
 
     private sealed record Precipitation(PrecipitationType Type, PrecipitationRate Rate);
 
-    private static Precipitation? ToPrecipitation(string weather)
+    private static Precipitation? ToPrecipitation(string weather, double? temperatureK)
     {
         // Drifting and blowing snow is on the ground, not falling.
         if (weather.Contains("DR", StringComparison.Ordinal) || weather.Contains("BL", StringComparison.Ordinal))
@@ -124,28 +134,30 @@ public static class MetarConverter
             return null;
         }
 
-        PrecipitationType? type =
-            Has("GR") || Has("GS") || Has("PL") ? PrecipitationType.Hail
-            : Has("FZRA") || Has("FZDZ") ? PrecipitationType.FreezingRain
-            : Has("SN") || Has("SG") || Has("IC") ? PrecipitationType.Snow
-            : Has("RA") || Has("DZ") ? PrecipitationType.Rain
-            : null;
+        // The kind named first is the heavier one. Hail and ice pellets fall as rain in P3D whatever we send.
+        var snowAt = First("SN", "SG", "IC");
+        var rainAt = First("RA", "DZ", "GR", "GS", "PL");
+        if (weather.Contains("UP", StringComparison.Ordinal))
+        {
+            // Automatic stations report UP when they cannot tell rain from snow.
+            (snowAt, rainAt) = temperatureK <= Units.ZeroCelsiusK ? (0, int.MaxValue) : (int.MaxValue, 0);
+        }
+
+        if (snowAt == rainAt)
+        {
+            return null;
+        }
+
+        var drizzle = weather.Contains("DZ", StringComparison.Ordinal) && !weather.Contains("RA", StringComparison.Ordinal);
         var rate = weather[0] switch
         {
-            '-' => PrecipitationRate.Light,
-            '+' => PrecipitationRate.Heavy,
-            _ => PrecipitationRate.Moderate,
+            '-' => drizzle ? PrecipitationRate.VeryLight : PrecipitationRate.Light,
+            '+' => drizzle ? PrecipitationRate.Moderate : PrecipitationRate.Heavy,
+            _ => drizzle ? PrecipitationRate.Light : PrecipitationRate.Moderate,
         };
-        return type is null ? null : new Precipitation(type.Value, rate);
+        return new Precipitation(snowAt < rainAt ? PrecipitationType.Snow : PrecipitationType.Rain, rate);
 
-        bool Has(string code) => weather.Contains(code, StringComparison.Ordinal);
+        int First(params string[] codes) =>
+            codes.Select(c => weather.IndexOf(c, StringComparison.Ordinal)).Where(i => i >= 0).DefaultIfEmpty(int.MaxValue).Min();
     }
-
-    /// <summary>Automatic stations report UP when they cannot tell rain from snow.</summary>
-    private static string Resolve(string weather, double? temperatureK) =>
-        weather.Replace("UP", temperatureK <= Units.ZeroCelsiusK ? "SN" : "RA", StringComparison.Ordinal);
-
-    /// <summary>P3D spells patches DC and ice pellets PE.</summary>
-    private static string ToSimSpelling(string weather) =>
-        weather.Replace("BC", "DC", StringComparison.Ordinal).Replace("PL", "PE", StringComparison.Ordinal);
 }
