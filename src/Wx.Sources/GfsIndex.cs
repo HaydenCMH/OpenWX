@@ -26,7 +26,7 @@ public static class GfsIndex
     /// <exception cref="FormatException">One is not listed, as happens while a file is still being written.</exception>
     public static IReadOnlyList<GfsRecord> Select(IReadOnlyList<GfsRecord> records, IReadOnlyList<int> levelsHpa)
     {
-        string[] aloft = ["HGT", "TMP", "RH", "UGRD", "VGRD"];
+        string[] aloft = ["HGT", "TMP", "RH", "TCDC", "UGRD", "VGRD"];
         var wanted = aloft.SelectMany(v => levelsHpa.Select(hpa => (Variable: v, Level: $"{hpa} mb")))
             .Append(("PRMSL", "mean sea level"))
             .Append(("UGRD", "10 m above ground"))

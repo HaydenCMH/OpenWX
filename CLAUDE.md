@@ -45,7 +45,9 @@ Data flow: sources -> `WeatherSnapshot` -> fusion -> `StationPlan` (list of stat
 - `wxctl probe clouds --label legacy|volumetric` changes clouds step by step and measures frame gaps. All probes replace the sim's weather and save a report in `out/probe/`.
 - `wxctl probe airports [ID...]` sets real METARs at the given airports, or the 5 nearest, and compares the read-back. This is M1's sim check.
 - `wxctl probe aloft [ID...] [--lift]` sets METARs with GFS winds above them at the 20 nearest airports, then compares wind at the aircraft with the model. `--lift` takes a parked aircraft up to 39,000 ft in steps and puts it back. This is M2's sim check.
-- Not built yet: `wxctl plan --lat 51.47 --lon -0.45 --alt 35000` prints the exact strings that would be injected, with no sim needed.
+- `wxctl plan --lat 51.47 --lon -0.45 --alt 35000` prints the exact strings that would be injected, with no sim needed.
+- `wxctl replay` flies the recorded weather of both tracks through `FakeSimLink`, in both depictions, and fails if anything changes too fast. This is M3's exit check. The default tests run it too.
+- `wxctl run` keeps the sim's weather live until Ctrl+C, and prints a line a minute comparing the aircraft's weather with what was sent. `--depiction SingleField|StationGrid` overrides config.json.
 
 Create these in M0 and keep this list correct when they change.
 

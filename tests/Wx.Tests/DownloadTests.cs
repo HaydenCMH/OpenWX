@@ -116,6 +116,19 @@ public sealed class DownloadTests : IDisposable
         Assert.InRange(DateTimeOffset.UtcNow - download.Entry.ModifiedUtc!.Value, TimeSpan.FromMinutes(-5), TimeSpan.FromMinutes(30));
     }
 
+    [Fact]
+    [Trait("Category", "Live")]
+    public async Task LiveStationsParse()
+    {
+        using var http = RetryingHttp.CreateClient();
+        var options = new SourceOptions { CacheDirectory = directory };
+        var download = await new StationSource(new CachedDownloader(new RetryingHttp(http, TimeProvider.System, Random.Shared), directory, TimeProvider.System), options).GetAsync();
+
+        Assert.Null(download.Error);
+        Assert.All(download.Value, s => Assert.InRange(s.ElevationM, -430, 4500));
+        Assert.InRange(download.Value.Single(s => s.Id == "EGLL").ElevationM, 20, 30);
+    }
+
     private Task<Download<string>> GetAsync() => Downloader().GetAsync(Url, Interval, bytes =>
         System.Text.Encoding.UTF8.GetString(bytes) is var text && text == "bad" ? throw new FormatException("unusable") : text);
 

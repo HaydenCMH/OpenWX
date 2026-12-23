@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Wx.Cli;
 using Wx.Core;
@@ -7,6 +8,14 @@ using Wx.Sources;
 const string Usage = """
     wxctl fetch [ID...] [--cache DIR]               Get the world's METARs, and show how the given airports would be sent to P3D,
                                                     with GFS winds aloft
+
+    wxctl plan --lat N --lon N [--alt FEET] [--ground FEET] [--depiction NAME] [--cache DIR]
+                                                    Print the strings that would be sent for a flight starting here
+    wxctl run [--minutes N] [--depiction NAME] [--cache DIR]
+                                                    Keep the sim's weather live until Ctrl+C. Needs Prepar3D running with a flight loaded
+
+    wxctl replay [PATH...]                          Fly recorded weather through a stand-in for the sim, in both cloud modes, and fail
+                                                    if anything changes too fast (default: the two tracks in tests/fixtures/replay)
 
     wxctl probe strings [--out DIR]                 Inject test strings, read them back, show the differences (about 2 minutes)
     wxctl probe clouds --label NAME [--out DIR]     Change clouds step by step and measure stutter (about 75 seconds)
@@ -18,7 +27,8 @@ const string Usage = """
                                                     holds it there to measure, and puts it back (about 1 minute)
 
     The probes need Prepar3D running with a flight loaded, and replace the sim's current weather.
-    NAME describes the sim's cloud setting, such as legacy or volumetric.
+    For probe clouds, NAME describes the sim's cloud setting, such as legacy or volumetric.
+    For plan and run, it is SingleField (for volumetric clouds) or StationGrid (for legacy clouds).
     """;
 
 var words = new List<string>();
@@ -33,7 +43,7 @@ for (var i = 0; i < args.Length; i++)
     {
         options[args[i]] = "";
     }
-    else if (args[i] is "--label" or "--out" or "--cache" && i + 1 < args.Length)
+    else if (args[i] is "--label" or "--out" or "--cache" or "--lat" or "--lon" or "--alt" or "--ground" or "--minutes" or "--depiction" && i + 1 < args.Length)
     {
         options[args[i]] = args[++i];
     }
@@ -45,9 +55,85 @@ for (var i = 0; i < args.Length; i++)
 
 var probe = words is ["probe", _, ..] ? words[1] : "";
 var stationIds = words.Skip(words is ["fetch", ..] ? 1 : 2).Select(id => id.ToUpperInvariant()).ToArray();
+if (words is ["replay", ..])
+{
+    var tracks = words.Count > 1 ? words.Skip(1) : [Path.Combine("tests", "fixtures", "replay", "short"), Path.Combine("tests", "fixtures", "replay", "ocean")];
+    try
+    {
+        // They share nothing, so run them side by side and print each when it is done.
+        var runs = tracks.SelectMany(t => Enum.GetValues<Depiction>().Select(d => (Track: t, Depiction: d))).Select(run => Task.Run(async () =>
+        {
+            var text = new StringWriter();
+            text.WriteLine($"{Path.GetFileName(run.Track)}, {run.Depiction}");
+            var result = await new ReplayCommand(run.Track, new SourceOptions().GfsLevelsHpa).RunAsync(new EngineOptions { Depiction = run.Depiction }, text);
+            return (result.Passed, Text: text.ToString());
+        })).ToArray();
+        var passed = true;
+        foreach (var run in runs)
+        {
+            var (ok, text) = await run;
+            Console.WriteLine(text);
+            passed &= ok;
+        }
+
+        return passed ? 0 : 1;
+    }
+    catch (IOException exception)
+    {
+        return Fail(exception.Message, 1);
+    }
+}
+
+if (words is ["plan"] or ["run"])
+{
+    try
+    {
+        var config = Path.Combine(SourceOptions.DefaultDirectory, "config.json");
+        var chosenSources = SourceOptions.Load(config);
+        chosenSources = options.TryGetValue("--cache", out var folder) ? chosenSources with { CacheDirectory = Path.GetFullPath(folder) } : chosenSources;
+        var engineOptions = EngineOptions.Load(config);
+        if (options.TryGetValue("--depiction", out var depiction))
+        {
+            engineOptions = engineOptions with { Depiction = Enum.Parse<Depiction>(depiction, ignoreCase: true) };
+        }
+
+        using var live = new LiveCommands(chosenSources, engineOptions, Console.Out);
+        if (words is ["plan"])
+        {
+            if (Option("--lat") is not { } latitudeDeg || Option("--lon") is not { } longitudeDeg)
+            {
+                return Fail($"plan needs --lat and --lon.\n\n{Usage}", 2);
+            }
+
+            await live.PlanAsync(latitudeDeg, longitudeDeg, (Option("--alt") ?? 0) * Units.MetresPerFoot, (Option("--ground") ?? 0) * Units.MetresPerFoot);
+            return 0;
+        }
+
+        using var stop = Option("--minutes") is { } minutes ? new CancellationTokenSource(TimeSpan.FromMinutes(minutes)) : new CancellationTokenSource();
+        Console.CancelKeyPress += (_, e) =>
+        {
+            e.Cancel = true;
+            stop.Cancel();
+        };
+        await using var sim = await SimConnectLink.ConnectAsync("P3D Live Weather");
+        await live.RunAsync(sim, stop.Token);
+        return 0;
+    }
+    catch (Exception exception) when (exception is SimDisconnectedException or SourceUnavailableException or JsonException or ArgumentException or FormatException)
+    {
+        return Fail(exception.Message, 1);
+    }
+    catch (DllNotFoundException)
+    {
+        return Fail("WxBridge.dll is missing. Run ./build.ps1 on a PC with the Prepar3D SDK.", 1);
+    }
+
+    double? Option(string key) => options.TryGetValue(key, out var text) ? double.Parse(text, CultureInfo.InvariantCulture) : null;
+}
+
 if (words is not (["fetch", ..] or ["probe", "strings" or "clouds"] or ["probe", "airports" or "aloft", ..]))
 {
-    return Fail(words is ["plan" or "replay", ..] ? $"'{words[0]}' is not built yet.\n\n{Usage}" : Usage, 2);
+    return Fail(Usage, 2);
 }
 
 if (probe == "clouds" && !options.ContainsKey("--label"))

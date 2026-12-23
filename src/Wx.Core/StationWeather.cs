@@ -30,20 +30,17 @@ public static class StationWeather
         [
             (BlendStartM + BlendEndM) / 2,
             BlendEndM,
-            .. profile.Levels.Select(l => l.AltitudeM - elevationM).Where(h => h > BlendEndM + SmallestStepM),
+            
+            // If there are too many, the highest matter least.
+            .. profile.Levels.Select(l => l.AltitudeM - elevationM).Where(h => h > BlendEndM + SmallestStepM).Take(ObservationEncoder.MaxLayers - 2),
         ];
         var winds = new List<TurbulentWindLayer>();
         var temperatures = new List<TemperatureLayer>(surface.Observation.Temperatures);
         foreach (var heightM in heightsM)
         {
-            var model = profile.At(elevationM + heightM);
-            var weight = Math.Clamp((heightM - BlendStartM) / (BlendEndM - BlendStartM), 0, 1);
-            winds.Add(new TurbulentWindLayer(heightM, WindVector.Lerp(surfaceWind, model.Wind, weight), Turbulence.None, WindShear.Gradual));
-
-            // Carry the METAR's difference from the model upward, fading out over the blend.
-            var temperatureK = model.TemperatureK + ((1 - weight) * (metar.TemperatureK!.Value - ground.TemperatureK));
-            var dewPointK = model.DewPointK + ((1 - weight) * (metar.DewPointK!.Value - ground.DewPointK));
-            temperatures.Add(new TemperatureLayer(temperatureK, Math.Min(temperatureK, dewPointK), heightM));
+            var air = Blend(surfaceWind, metar.TemperatureK!.Value, metar.DewPointK!.Value, elevationM, profile, elevationM + heightM);
+            winds.Add(new TurbulentWindLayer(heightM, air.Wind, Turbulence.None, WindShear.Gradual));
+            temperatures.Add(new TemperatureLayer(air.TemperatureK, air.DewPointK, heightM));
         }
 
         return surface with
@@ -51,6 +48,20 @@ public static class StationWeather
             Observation = surface.Observation with { TurbulentWinds = winds, Temperatures = temperatures },
             Derived = [.. derived, .. surface.Derived],
         };
+    }
+
+    /// <summary>The air at one height above a place whose surface weather is known: that weather near the ground, the model higher up.</summary>
+    /// <param name="altitudeM">Above sea level. Below ground, the surface wind holds and the temperature follows the model's slope.</param>
+    public static AirLevel Blend(WindVector surfaceWind, double temperatureK, double dewPointK, double elevationM, AtmosphereProfile profile, double altitudeM)
+    {
+        var model = profile.At(altitudeM);
+        var ground = profile.At(elevationM);
+        var weight = Math.Clamp((altitudeM - elevationM - BlendStartM) / (BlendEndM - BlendStartM), 0, 1);
+
+        // Carry the surface's difference from the model upward, fading out over the blend.
+        var blendedK = model.TemperatureK + ((1 - weight) * (temperatureK - ground.TemperatureK));
+        var blendedDewPointK = model.DewPointK + ((1 - weight) * (dewPointK - ground.DewPointK));
+        return new AirLevel(altitudeM, WindVector.Lerp(surfaceWind, model.Wind, weight), blendedK, Math.Min(blendedK, blendedDewPointK));
     }
 
     /// <summary>Takes from the model what the METAR left out, except visibility and cloud.</summary>

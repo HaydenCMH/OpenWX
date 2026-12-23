@@ -9,7 +9,8 @@ namespace Wx.Sim;
 /// raises the documented exceptions. It says nothing about how P3D really behaves.
 /// </summary>
 /// <param name="ambient">Fills in the weather wherever the aircraft is moved to.</param>
-public sealed class FakeSimLink(AircraftState aircraft, Func<AircraftState, AircraftState>? ambient = null) : ISimLink
+/// <param name="airspace">Gives it built-in stations, and weather at the aircraft that follows from what is sent.</param>
+public sealed class FakeSimLink(AircraftState aircraft, Func<AircraftState, AircraftState>? ambient = null, SimAirspace? airspace = null) : ISimLink
 {
     private readonly Channel<SimMessage> messages = Channel.CreateUnbounded<SimMessage>();
     private readonly Dictionary<string, (double AltitudeM, string? Observation)> stations = [];
@@ -47,6 +48,16 @@ public sealed class FakeSimLink(AircraftState aircraft, Func<AircraftState, Airc
         }
     }
 
+    /// <summary>Flies the aircraft here and returns its state, with the weather it meets.</summary>
+    public AircraftState Fly(AircraftState state)
+    {
+        lock (gate)
+        {
+            current = airspace?.Fill(state) ?? state;
+            return current;
+        }
+    }
+
     public ValueTask DisposeAsync()
     {
         messages.Writer.TryComplete();
@@ -58,13 +69,19 @@ public sealed class FakeSimLink(AircraftState aircraft, Func<AircraftState, Airc
         switch (command)
         {
             case SimCommand.SetModeCustom:
+                airspace?.SetMode(isGlobal: false);
                 Post(new WeatherModeChanged(WeatherMode.Custom));
                 break;
             case SimCommand.SetModeGlobal:
+                airspace?.SetMode(isGlobal: true);
                 Post(new WeatherModeChanged(WeatherMode.Global));
                 break;
-            case SimCommand.CreateStation c when !stations.TryAdd(c.Id, (c.AltitudeM, null)):
-                Reject(16);
+            case SimCommand.CreateStation c:
+                if (airspace?.Create(c.Id, GeoPoint.FromDegrees(c.LatitudeDeg, c.LongitudeDeg), c.AltitudeM) == false || !stations.TryAdd(c.Id, (c.AltitudeM, null)))
+                {
+                    Reject(16);
+                }
+
                 break;
             case SimCommand.RemoveStation c when !stations.Remove(c.Id):
                 Reject(17);
@@ -72,13 +89,14 @@ public sealed class FakeSimLink(AircraftState aircraft, Func<AircraftState, Airc
             case SimCommand.SetObservation c:
                 var decoded = ObservationDecoder.Decode(c.Text);
                 var id = decoded.Observation.StationId;
-                if (decoded.Unrecognised.Count > 0 || c.Text.Length > ObservationEncoder.MaxLength || (id != "GLOB" && !stations.ContainsKey(id)))
+                if (decoded.Unrecognised.Count > 0 || c.Text.Length > ObservationEncoder.MaxLength || (id != "GLOB" && !stations.ContainsKey(id) && airspace?.Has(id) != true))
                 {
                     Reject(14);
                 }
                 else
                 {
                     stations[id] = (stations.GetValueOrDefault(id).AltitudeM, c.Text);
+                    airspace?.Set(decoded.Observation);
                 }
 
                 break;

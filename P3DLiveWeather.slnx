@@ -3,6 +3,7 @@
     <Project Path="src/Wx.Core/Wx.Core.csproj" />
     <Project Path="src/Wx.Sim/Wx.Sim.csproj" />
     <Project Path="src/Wx.Sources/Wx.Sources.csproj" />
+    <Project Path="src/Wx.App/Wx.App.csproj" />
     <Project Path="src/Wx.Cli/Wx.Cli.csproj" />
   </Folder>
   <Folder Name="/tests/">

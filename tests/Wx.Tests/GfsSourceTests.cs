@@ -30,8 +30,8 @@ public sealed class GfsSourceTests : IDisposable
         var chosen = GfsIndex.Select(records, new SourceOptions().GfsLevelsHpa);
 
         Assert.Equal(743, records.Count);
-        Assert.Equal((21 * 5) + 3, chosen.Count);
-        Assert.InRange(chosen.Sum(r => r.Length!.Value), 7_000_000, 8_000_000);
+        Assert.Equal((21 * 6) + 3, chosen.Count);
+        Assert.InRange(chosen.Sum(r => r.Length!.Value), 8_000_000, 9_000_000);
         Assert.InRange(GfsIndex.Group(chosen, 0).Count, 20, 60);
         Assert.InRange(GfsIndex.Group(chosen, 1_000_000).Count, 1, 5);
         Assert.Throws<FormatException>(() => GfsIndex.Select([.. records.Take(400)], new SourceOptions().GfsLevelsHpa));
@@ -129,7 +129,7 @@ public sealed class GfsSourceTests : IDisposable
     private void Publish(string path, string sample)
     {
         var bytes = GribTests.Read(sample);
-        string[] names = ["PRMSL:mean sea level", "HGT:250 mb", "TMP:250 mb", "RH:250 mb", "UGRD:250 mb", "VGRD:250 mb", "UGRD:10 m above ground", "VGRD:10 m above ground"];
+        string[] names = ["PRMSL:mean sea level", "HGT:250 mb", "TMP:250 mb", "RH:250 mb", "TCDC:250 mb", "UGRD:250 mb", "VGRD:250 mb", "UGRD:10 m above ground", "VGRD:10 m above ground"];
         using var file = new MemoryStream();
         var index = new StringBuilder();
         var position = 0;

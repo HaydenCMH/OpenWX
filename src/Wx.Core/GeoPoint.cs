@@ -19,4 +19,15 @@ public readonly record struct GeoPoint(double LatitudeRad, double LongitudeRad)
         var a = (sinLat * sinLat) + (Math.Cos(LatitudeRad) * Math.Cos(other.LatitudeRad) * sinLon * sinLon);
         return 2 * EarthRadiusM * Math.Asin(Math.Min(1, Math.Sqrt(a)));
     }
+
+    /// <summary>The point reached by going this far along a great circle.</summary>
+    public GeoPoint Toward(double bearingRad, double distanceM)
+    {
+        var angle = distanceM / EarthRadiusM;
+        var latitude = Math.Asin((Math.Sin(LatitudeRad) * Math.Cos(angle)) + (Math.Cos(LatitudeRad) * Math.Sin(angle) * Math.Cos(bearingRad)));
+        var longitude = LongitudeRad + Math.Atan2(
+            Math.Sin(bearingRad) * Math.Sin(angle) * Math.Cos(LatitudeRad),
+            Math.Cos(angle) - (Math.Sin(LatitudeRad) * Math.Sin(latitude)));
+        return new GeoPoint(latitude, Math.IEEERemainder(longitude, 2 * Math.PI));
+    }
 }

@@ -14,8 +14,8 @@ public class GribTests
     /// "repacked" is one of them re-encoded by ecCodes in templates 5.0 and 5.2.
     /// </summary>
     [Theory]
-    [InlineData(Sample009, 8)]
-    [InlineData(Sample012, 8)]
+    [InlineData(Sample009, 9)]
+    [InlineData(Sample012, 9)]
     [InlineData("repacked-by-eccodes.grib2", 2)]
     public void MatchesEcCodes(string file, int messageCount)
     {
@@ -34,6 +34,7 @@ public class GribTests
                 GribVariable.HeightM => "gh",
                 GribVariable.TemperatureK => "t",
                 GribVariable.RelativeHumidityPercent => "r",
+                GribVariable.CloudCoverPercent => "tcc",
                 GribVariable.WindUMps => message.Surface == GribSurface.AboveGround ? "10u" : "u",
                 GribVariable.WindVMps => message.Surface == GribSurface.AboveGround ? "10v" : "v",
                 _ => "unknown",
@@ -95,6 +96,27 @@ public class GribTests
         var west = state.ProfileAt(GeoPoint.FromDegrees(latitudeDeg, -0.0001)).Levels[0];
         var east = state.ProfileAt(GeoPoint.FromDegrees(latitudeDeg, 0.0001)).Levels[0];
         Assert.Equal(west.AltitudeM, east.AltitudeM, 0.1);
+    }
+
+    /// <summary>The replay fixtures are cut out of the same GFS files, so both must give the same air.</summary>
+    [Theory]
+    [InlineData("short", 32.9, -97.0)]
+    [InlineData("short", 26, -102)]
+    [InlineData("short", 48, -80)]
+    [InlineData("ocean", 51.5, -0.46)]
+    [InlineData("ocean", 51.5, 0.46)]
+    [InlineData("ocean", 40.6, -73.8)]
+    public void ReadsAPartOfTheWorld(string track, double latitudeDeg, double longitudeDeg)
+    {
+        var part = new ModelState(GribDecoder.DecodeAll(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "fixtures", "replay", $"{track}-gfs-2026122312-f009.grib2"))), [250]);
+        var point = GeoPoint.FromDegrees(latitudeDeg, longitudeDeg);
+        var (here, world) = (part.ProfileAt(point).Levels[0], State(Sample009).ProfileAt(point).Levels[0]);
+
+        Assert.Equal(world.AltitudeM, here.AltitudeM, 1.0);
+        Assert.Equal(world.Wind.UMps, here.Wind.UMps, 0.1);
+        Assert.Equal(world.Wind.VMps, here.Wind.VMps, 0.1);
+        Assert.Equal(world.TemperatureK, here.TemperatureK, 0.05);
+        Assert.Equal(world.CloudCover, here.CloudCover, 0.002);
     }
 
     [Theory]

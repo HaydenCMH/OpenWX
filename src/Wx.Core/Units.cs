@@ -5,6 +5,7 @@ public static class Units
 {
     public const double MpsPerKnot = 1852.0 / 3600.0;
     public const double MetresPerFoot = 0.3048;
+    public const double MetresPerNauticalMile = 1852;
     public const double MetresPerStatuteMile = 1609.344;
     public const double PascalsPerInchHg = 3386.389;
     public const double PascalsPerHectopascal = 100.0;

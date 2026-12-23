@@ -2,7 +2,8 @@ namespace Wx.Core;
 
 /// <summary>The air at one height, from the weather model.</summary>
 /// <param name="AltitudeM">Above sea level.</param>
-public sealed record AirLevel(double AltitudeM, WindVector Wind, double TemperatureK, double DewPointK);
+/// <param name="CloudCover">Share of the sky covered at this height, from 0 to 1.</param>
+public sealed record AirLevel(double AltitudeM, WindVector Wind, double TemperatureK, double DewPointK, double CloudCover = 0);
 
 /// <param name="Levels">From the lowest up.</param>
 /// <param name="SurfaceWind">10 m above ground.</param>
@@ -26,7 +27,8 @@ public sealed record AtmosphereProfile(IReadOnlyList<AirLevel> Levels, WindVecto
                     altitudeM,
                     WindVector.Lerp(below.Wind, above.Wind, weight),
                     double.Lerp(below.TemperatureK, above.TemperatureK, weight),
-                    double.Lerp(below.DewPointK, above.DewPointK, weight));
+                    double.Lerp(below.DewPointK, above.DewPointK, weight),
+                    double.Lerp(below.CloudCover, above.CloudCover, weight));
             }
         }
 
@@ -34,7 +36,7 @@ public sealed record AtmosphereProfile(IReadOnlyList<AirLevel> Levels, WindVecto
     }
 }
 
-/// <summary>One model forecast hour for the whole world.</summary>
+/// <summary>One model forecast hour, for the whole world or a part of it.</summary>
 public sealed class ModelState
 {
     private readonly IReadOnlyList<PressureLevel> levels;
@@ -55,7 +57,8 @@ public sealed class ModelState
                 OnLevel(GribVariable.TemperatureK, hpa),
                 OnLevel(GribVariable.RelativeHumidityPercent, hpa),
                 OnLevel(GribVariable.WindUMps, hpa),
-                OnLevel(GribVariable.WindVMps, hpa))),
+                OnLevel(GribVariable.WindVMps, hpa),
+                OnLevel(GribVariable.CloudCoverPercent, hpa))),
         ];
 
         GribMessage OnLevel(GribVariable variable, int hpa) => Find(variable, GribSurface.Pressure, hpa * Units.PascalsPerHectopascal);
@@ -82,11 +85,18 @@ public sealed class ModelState
         var top = Math.Min((int)row, grid.Rows - 2);
         var south = row - top;
 
-        // The grid goes round the world, so the last column borders on the first.
+        // On a world grid the last column borders on the first. On a part of one, stay inside its edges.
+        var around = 360 / grid.ColumnStepDeg;
         var column = (point.LongitudeDeg - grid.WestDeg) / grid.ColumnStepDeg;
-        column -= Math.Floor(column / grid.Columns) * grid.Columns;
+        column -= Math.Floor(column / around) * around;
+        var wraps = grid.Columns >= around - 0.5;
+        if (!wraps && column > grid.Columns - 1)
+        {
+            column = column - (grid.Columns - 1) < around - column ? grid.Columns - 1 : 0;
+        }
+
         var left = (int)column % grid.Columns;
-        var right = (left + 1) % grid.Columns;
+        var right = wraps ? (left + 1) % grid.Columns : Math.Min(left + 1, grid.Columns - 1);
         var east = column - Math.Floor(column);
 
         return new AtmosphereProfile(
@@ -95,7 +105,8 @@ public sealed class ModelState
                     Value(level.Height),
                     new WindVector(Value(level.WindU), Value(level.WindV)),
                     Value(level.Temperature),
-                    Humidity.DewPointK(Value(level.Temperature), Value(level.RelativeHumidity) / 100)))
+                    Humidity.DewPointK(Value(level.Temperature), Value(level.RelativeHumidity) / 100),
+                    Math.Clamp(Value(level.CloudCover) / 100, 0, 1)))
                     .OrderBy(level => level.AltitudeM),
             ],
             new WindVector(Value(surfaceU), Value(surfaceV)),
@@ -107,7 +118,7 @@ public sealed class ModelState
             south);
     }
 
-    private sealed record PressureLevel(GribMessage Height, GribMessage Temperature, GribMessage RelativeHumidity, GribMessage WindU, GribMessage WindV);
+    private sealed record PressureLevel(GribMessage Height, GribMessage Temperature, GribMessage RelativeHumidity, GribMessage WindU, GribMessage WindV, GribMessage CloudCover);
 }
 
 /// <summary>The model between two forecast hours. Outside them it holds the nearer one.</summary>
@@ -124,7 +135,8 @@ public sealed record ModelAtmosphere(ModelState Earlier, ModelState Later)
                     double.Lerp(x.AltitudeM, y.AltitudeM, weight),
                     WindVector.Lerp(x.Wind, y.Wind, weight),
                     double.Lerp(x.TemperatureK, y.TemperatureK, weight),
-                    double.Lerp(x.DewPointK, y.DewPointK, weight))),
+                    double.Lerp(x.DewPointK, y.DewPointK, weight),
+                    double.Lerp(x.CloudCover, y.CloudCover, weight))),
             ],
             WindVector.Lerp(a.SurfaceWind, b.SurfaceWind, weight),
             double.Lerp(a.SeaLevelPressurePa, b.SeaLevelPressurePa, weight));
