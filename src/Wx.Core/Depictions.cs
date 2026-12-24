@@ -19,6 +19,7 @@ public sealed record PlanRequest(
     WeatherField Field,
     GeoPoint Position,
     double GroundAltitudeM,
+    double AltitudeM,
     double HeadingTrueRad,
     DateTimeOffset Time,
     bool Starting,
@@ -66,7 +67,10 @@ public static class CloudChange
         });
 }
 
-/// <summary>One weather state that follows the aircraft. For volumetric clouds, which show one sky everywhere.</summary>
+/// <summary>
+/// One weather state that follows the aircraft. For volumetric clouds, which show one sky everywhere. So the sky is a
+/// blend of those reported around, and changes in small steps: any change is seen from horizon to horizon.
+/// </summary>
 public sealed class SingleField(EngineOptions options) : IDepictionStrategy
 {
     public const string StationId = "GLOB";
@@ -82,6 +86,7 @@ public sealed class SingleField(EngineOptions options) : IDepictionStrategy
 
     private IReadOnlyList<CloudLayer>? shown;
     private DateTimeOffset changedUtc;
+    private bool changing;
 
     public bool GlobalMode => true;
 
@@ -96,13 +101,25 @@ public sealed class SingleField(EngineOptions options) : IDepictionStrategy
         var target = request.Field.ColumnAt(request.Position, request.GroundAltitudeM, 0);
         target = target with
         {
-            Clouds = request.Field.WithTops(request.Position, request.GroundAltitudeM, target.Clouds),
+            Clouds = request.Field.WithTops(
+                request.Position,
+                request.GroundAltitudeM,
+                request.Field.SkyFor(request.Position, request.GroundAltitudeM, request.AltitudeM - request.GroundAltitudeM)),
             HazeTopM = Math.Ceiling((request.GroundAltitudeM + HazeAboveGroundM) / HazeStepM) * HazeStepM,
         };
-        if (shown is null || request.Starting || (request.Time - changedUtc >= options.CloudInterval && CloudChange.IsNoticeable(shown, target.Clouds)))
+        if (shown is null || request.Starting)
         {
-            shown = target.Clouds;
-            changedUtc = request.Time;
+            (shown, changedUtc, changing) = (target.Clouds, request.Time, false);
+        }
+        else if ((request.Time - changedUtc).Duration() >= options.CloudInterval && (changing || SkySteps.IsNoticeable(shown, target.Clouds)))
+        {
+            // Once begun it goes on to the end, or the sky would stay just short of what is reported.
+            var next = SkySteps.Next(shown, target.Clouds);
+            changing = !next.SequenceEqual(shown);
+            if (changing)
+            {
+                (shown, changedUtc) = (next, request.Time);
+            }
         }
 
         return new StationPlan(target, [new PlannedStation(Everywhere, target with { Clouds = shown }, Follows: true)]);

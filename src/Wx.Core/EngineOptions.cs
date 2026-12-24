@@ -37,8 +37,8 @@ public sealed record EngineOptions
 
     public int CallsPerSecond { get; init; } = 10;
 
-    /// <summary>With one sky for everything, the least time between cloud changes.</summary>
-    public TimeSpan CloudInterval { get; init; } = TimeSpan.FromMinutes(10);
+    /// <summary>With one sky for everything, the least time between the small steps in which it changes.</summary>
+    public TimeSpan CloudInterval { get; init; } = TimeSpan.FromSeconds(30);
 
     public RateLimits Limits { get; init; } = new();
 

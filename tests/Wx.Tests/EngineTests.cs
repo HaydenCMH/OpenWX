@@ -158,7 +158,7 @@ public class EngineTests
     }
 
     [Fact]
-    public void VolumetricCloudsAreSentTwiceAndSeldom()
+    public void VolumetricCloudsAreSentTwiceAndChangeBitByBit()
     {
         var engine = Engine(Depiction.SingleField);
         engine.Update([Report("KAAA", Home, 9040)], Model);
@@ -169,10 +169,11 @@ public class EngineTests
         Assert.Contains("6ST021", sent[1], StringComparison.Ordinal);
         Assert.Equal(2, sent.Select(Cloud).Distinct().Count());
 
-        // A new sky two minutes later waits its turn.
+        // A new sky comes in steps of an eighth, at least half a minute apart: seven after the first.
         engine.Update([Report("KAAA", Home, 9040, "OVC090")], Model);
-        Assert.DoesNotContain(Run(engine, 120, 400), t => t.Contains("8ST0", StringComparison.Ordinal));
-        Assert.Contains(Run(engine, 520, 100), t => t.Contains("8ST0", StringComparison.Ordinal));
+        Assert.DoesNotContain(Run(engine, 120, 200), t => t.Contains("8ST0", StringComparison.Ordinal));
+        Assert.Contains(Run(engine, 320, 200), t => t.Contains("8ST0", StringComparison.Ordinal));
+        Assert.Empty(Run(engine, 520, 300)); // And then it rests.
 
         static string Cloud(string text) => text.Split(' ').First(w => w.Contains("ST0", StringComparison.Ordinal));
     }

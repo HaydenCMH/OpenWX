@@ -143,7 +143,7 @@ public class CloudTopTests
         var engine = new WeatherEngine(options, new SingleField(options));
         var world = GribTests.State(GribTests.Sample009);
         var now = new DateTimeOffset(2026, 12, 23, 21, 0, 0, TimeSpan.Zero);
-        var sent = Fly("FEW015 SCT044 OVC055", 0);
+        var sent = Fly("FEW015 SCT044 OVC055", 0, 10);
         var (near, real) = (sent[0], sent[1]);
 
         // Bases above sea level, the airport being at 200 m.
@@ -158,19 +158,21 @@ public class CloudTopTests
         Assert.DoesNotContain("CU0", real.Text, StringComparison.Ordinal);
 
         // A single layer later on takes as many places.
-        var few = Fly("FEW015", 1200)[^1];
+        var few = Fly("FEW015", 1200, 1200)[^1];
         Assert.Equal(VolumetricLayers.FewestPlaces, few.Clouds.Count);
         Assert.All(few.Clouds.Skip(1), c => Assert.True(c.BaseM >= VolumetricLayers.FillerBaseM));
 
-        // More layers than places, after which the number never drops.
-        Assert.Equal(5, Fly("FEW010 FEW020 SCT040 BKN060 OVC090", 2400)[^1].Clouds.Count);
-        Assert.Equal(5, Fly("FEW015", 3600)[^1].Clouds.Count);
+        // More layers than places, after which the number never drops. Old layers may still be fading among the five.
+        var many = Fly("FEW010 FEW020 SCT040 BKN060 OVC090", 2400, 1200)[^1].Clouds;
+        Assert.Equal(5, many.Count(c => c.BaseM < VolumetricLayers.FillerBaseM));
+        Assert.InRange(many.Count, 5, VolumetricLayers.MostPlaces);
+        Assert.Equal(many.Count, Fly("FEW015", 3600, 1200)[^1].Clouds.Count);
 
-        List<SimCommand.SetObservation> Fly(string clouds, int from)
+        List<SimCommand.SetObservation> Fly(string clouds, int from, int seconds)
         {
             var text = $"METAR KAAA 232100Z 00000KT 10SM {clouds} 20/10 A2980";
             engine.Update([new SurfaceReport(MetarParser.Parse(text).Metar, GeoPoint.FromDegrees(32.9, -97), 200, now, text)], new ModelAtmosphere(world, world));
-            return [.. Enumerable.Range(from, 10).SelectMany(s => engine.Step(now.AddSeconds(s), Here)).OfType<SimCommand.SetObservation>()];
+            return [.. Enumerable.Range(from, seconds).SelectMany(s => engine.Step(now.AddSeconds(s), Here)).OfType<SimCommand.SetObservation>()];
         }
     }
 

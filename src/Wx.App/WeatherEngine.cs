@@ -148,7 +148,7 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
         if (starting || newData || now < plannedUtc || now - plannedUtc >= options.PositionCheck)
         {
             var field = new WeatherField(reports, model, now);
-            plan = strategy.Plan(new PlanRequest(field, position, aircraft.GroundAltitudeM, aircraft.HeadingTrueRad, now, starting, newData, missing.Contains));
+            plan = strategy.Plan(new PlanRequest(field, position, aircraft.GroundAltitudeM, aircraft.AltitudeM, aircraft.HeadingTrueRad, now, starting, newData, missing.Contains));
             (plannedUtc, newData) = (now, false);
         }
 

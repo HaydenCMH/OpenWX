@@ -35,7 +35,20 @@ internal sealed class LiveCommands : IDisposable
         var point = GeoPoint.FromDegrees(latitudeDeg, longitudeDeg);
         var field = new WeatherField(data.Reports, data.Model, now);
         output.WriteLine($"{options.Depiction} at {latitudeDeg:F2}, {longitudeDeg:F2}, {altitudeM / Units.MetresPerFoot:F0} ft, {now:yyyy-MM-dd HH:mm}Z");
-        output.WriteLine($"clouds here: {(field.CloudSource(point) is { } report ? $"from {report.RawText}" : "derived from GFS cloud cover, as no METAR within 54 NM reports the sky")}");
+        if (options.Depiction == Depiction.SingleField)
+        {
+            var sources = field.SkySources(point, altitudeM - groundM);
+            output.WriteLine($"clouds here: {(sources.Count > 0 ? "blended from the skies reported around" : "derived from GFS cloud cover, as no METAR within 54 NM reports the sky")}");
+            foreach (var (report, share) in sources.Where(s => s.Share >= 0.01))
+            {
+                output.WriteLine($"  {share,4:P0} {report.RawText}");
+            }
+        }
+        else
+        {
+            output.WriteLine($"clouds here: {(field.CloudSource(point) is { } report ? $"from {report.RawText}" : "derived from GFS cloud cover, as no METAR within 54 NM reports the sky")}");
+        }
+
         output.WriteLine("derived everywhere: cloud types, their tops (from GFS humidity, or for storms from how high surface air would rise), and visibility beyond a METAR's maximum");
         output.WriteLine();
 

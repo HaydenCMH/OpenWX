@@ -65,4 +65,11 @@ The rest was seen on 2026-12-24 at KMIE, with the aircraft held still: tops and 
 
 - **Settings:** volumetric clouds on, Enhanced Atmospherics as usual.
 - **Command:** `wxctl run`, for a flight of an hour or more through changing weather, in some of it above FL200.
-- **Look for:** no crash, and no message that the cloud add-on does not answer. Do clouds jump when the sky changes, at most every 10 minutes? Do old clouds stay where the weather reports none? Is there a visible edge at about 10,000 ft above the ground under high cloud, where the haze ends? Is the sky ever grey?
+- **Look for:** no crash, and no message that the cloud add-on does not answer. Can you see the sky change, which it now does in small steps at least 30 s apart? Does it do so too often? Do old clouds stay where the weather reports none? Is there a visible edge at about 10,000 ft above the ground under high cloud, where the haze ends? Is the sky ever grey?
+
+## M5-3: how one small change of the sky looks — not run yet
+
+- **Where:** parked, and held at about 10,000 ft over the same place. Volumetric clouds, daylight, `wxctl run` stopped.
+- **What:** take `4CU` to `1CU` and `8ST` to `4ST` one okta at a time, 5 s apart, with pictures before and after each step.
+- **Look for:** do the clouds stay where they are and only shrink, or is the whole sky drawn anew? If it is anew, make `CloudInterval` longer.
+- **Also:** which cover looks like few and like scattered. `2CU` with `4CU` looked nearly solid in flight.

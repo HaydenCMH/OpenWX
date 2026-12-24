@@ -13,8 +13,18 @@ public sealed class WeatherField
     /// <summary>At this distance a METAR and the model count the same.</summary>
     private const double ModelDistanceM = 150_000;
 
-    /// <summary>Clouds are not averaged. They come from one METAR this close, or from the model.</summary>
+    /// <summary>Clouds come from METARs this close, or from the model. A station's own are those of one METAR.</summary>
     private const double CloudReachM = 100_000;
+
+    // For a sky that is the same everywhere: this close to an airport and this low, it is that airport's alone.
+    private const double AtAirportM = 9_000;
+    private const double AwayFromAirportM = 19_000;
+    private const double LowM = 900;
+
+    // From this high, a pilot sees so far that no airport counts much more than another.
+    private const double HighM = 3_000;
+    private const double SeenFromLowM = 1_000;
+    private const double SeenFromHighM = 40_000;
 
     // Nearer than this a METAR is simply here.
     private const double SmallestDistanceM = 100;
@@ -41,7 +51,7 @@ public sealed class WeatherField
         this.reports =
         [
             .. reports.Where(r => r.ElevationM is not null)
-                .Select(r => (r, 1 - Math.Clamp((time - r.ObservedUtc - FreshFor) / FadeFor, 0, 1)))
+                .Select(r => (r, Freshness(r)))
                 .Where(r => r.Item2 > 0),
         ];
     }
@@ -102,6 +112,40 @@ public sealed class WeatherField
     /// <summary>The METAR that gives the clouds here. Null when they are derived from the model.</summary>
     public SurfaceReport? CloudSource(GeoPoint point) => CloudReport(Near(point));
 
+    /// <summary>The one sky that suits an aircraft here best. Heights are above sea level, and there are no tops yet.</summary>
+    /// <param name="heightM">The aircraft's, above the ground.</param>
+    public IReadOnlyList<CloudLayer> SkyFor(GeoPoint point, double groundM, double heightM)
+    {
+        var sources = SkySources(point, heightM);
+        return sources.Count == 0
+            ? DeriveClouds(model.ProfileAt(point, time), groundM, 0)
+            : SkyBlend.Of([.. sources.Select(s => (CloudsOf(s.Report, 0), s.Share))]);
+    }
+
+    /// <summary>The METARs that sky is made of, and how much each counts, the most important first. None if it is from the model.</summary>
+    public IReadOnlyList<(SurfaceReport Report, double Share)> SkySources(GeoPoint point, double heightM)
+    {
+        var near = Near(point).Where(n => n.DistanceM < CloudReachM && HasSky(n.Report.Metar)).OrderBy(n => n.DistanceM).ToArray();
+        if (near.Length == 0)
+        {
+            return [];
+        }
+
+        var high = Math.Clamp((heightM - LowM) / (HighM - LowM), 0, 1);
+        var away = Math.Clamp((near[0].DistanceM - AtAirportM) / (AwayFromAirportM - AtAirportM), 0, 1);
+        var seenM = double.Lerp(SeenFromLowM, SeenFromHighM, high);
+        var others = Math.Max(Math.Max(high, away), 1 - Freshness(near[0].Report));
+        var weights = near.Select((n, i) =>
+        {
+            var edge = 1 - (n.DistanceM / CloudReachM * (n.DistanceM / CloudReachM));
+            return (n.Report, Weight: Freshness(n.Report) * edge * edge / ((n.DistanceM * n.DistanceM) + (seenM * seenM)) * (i == 0 ? 1 : others));
+        }).ToArray();
+        var total = weights.Sum(w => w.Weight);
+        return [.. weights.Where(w => w.Weight > 0).Select(w => (w.Report, w.Weight / total)).OrderByDescending(w => w.Item2)];
+    }
+
+    private double Freshness(SurfaceReport report) => 1 - Math.Clamp((time - report.ObservedUtc - FreshFor) / FadeFor, 0, 1);
+
     private List<(SurfaceReport Report, double DistanceM, double Weight)> Near(GeoPoint point)
     {
         var near = new List<(SurfaceReport, double, double)>();
@@ -138,12 +182,14 @@ public sealed class WeatherField
     {
         if (CloudReport(near) is { } report)
         {
-            var clouds = MetarConverter.Convert(report.Metar).Observation.Clouds;
-            return [.. clouds.Select(c => c with { BaseM = Math.Max(0, c.BaseM + report.ElevationM!.Value - baseM) })];
+            return CloudsOf(report, baseM);
         }
 
         return DeriveClouds(profile, elevationM, baseM);
     }
+
+    private static IReadOnlyList<CloudLayer> CloudsOf(SurfaceReport report, double baseM) =>
+        [.. MetarConverter.Convert(report.Metar).Observation.Clouds.Select(c => c with { BaseM = Math.Max(0, c.BaseM + report.ElevationM!.Value - baseM) })];
 
     /// <summary>Turns each run of cloudy model levels into a layer, at most one low, one middle and one high.</summary>
     private static List<CloudLayer> DeriveClouds(AtmosphereProfile profile, double elevationM, double baseM)
