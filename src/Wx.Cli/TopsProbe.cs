@@ -13,7 +13,7 @@ internal sealed class TopsProbe(ProbeSession session, ProbeReport report, TimeSp
     private const double Foot = Units.MetresPerFoot;
     private const double BaseM = 4000 * Foot;
     private const double TopM = 7000 * Foot;
-    private const int WindChanges = 30;
+    private const int WindChanges = 15;
     private readonly ObservationEncoder encoder = new();
     private bool passed = true;
 
@@ -77,22 +77,32 @@ internal sealed class TopsProbe(ProbeSession session, ProbeReport report, TimeSp
         }
 
         report.Heading("Wind changing every second");
-        await addOn.SetAsync(Text(15, 100 * Foot), Clouds(100 * Foot));
-        var start = Stopwatch.GetTimestamp();
-        var accepted = 0;
-        for (var i = 1; i <= WindChanges; i++)
-        {
-            accepted += await addOn.SetAsync(Text(15 + (i % 10)), Clouds()) ? 1 : 0;
-            await Task.Delay(second);
-        }
-
-        Check($"all {WindChanges} accepted", accepted == WindChanges);
-        var gapsMs = session.Frames.Where(f => f >= start).Zip(session.Frames.Where(f => f >= start).Skip(1), (a, b) => Stopwatch.GetElapsedTime(a, b).TotalMilliseconds).Order().ToArray();
-        report.Line(gapsMs.Length == 0 ? "frames: none seen" : $"frame gap: median {gapsMs[gapsMs.Length / 2]:F0} ms, 99th percentile {gapsMs[(int)(gapsMs.Length * 0.99)]:F0} ms, longest {gapsMs[^1]:F0} ms, over {gapsMs.Length} frames");
+        await MeasureAsync("four layers", VolumetricLayers.Fill(sky, VolumetricLayers.FewestPlaces, nearCopy: false), sky[2]);
+        await MeasureAsync("one layer", Clouds(), Clouds()[0]);
         addOn.Ask();
         await Task.Delay(second);
         Check("tops are still ours", ShowLayers(addOn, "afterwards"));
         return passed;
+
+        async Task MeasureAsync(string name, IReadOnlyList<CloudLayer> clouds, CloudLayer inText)
+        {
+            await addOn.SetAsync(Text(15, clouds: [inText]), [.. VolumetricLayers.NearCopy(clouds)]);
+            await Task.Delay(second);
+            await addOn.SetAsync(Text(15, clouds: [inText]), clouds);
+            await Task.Delay(second * 2);
+            var start = Stopwatch.GetTimestamp();
+            var accepted = 0;
+            for (var i = 1; i <= WindChanges; i++)
+            {
+                accepted += await addOn.SetAsync(Text(15 + (i % 10), clouds: [inText]), clouds) ? 1 : 0;
+                await Task.Delay(second);
+            }
+
+            Check($"{name}: all {WindChanges} accepted", accepted == WindChanges);
+            var frames = session.Frames.Where(f => f >= start).ToArray();
+            var gapsMs = frames.Zip(frames.Skip(1), (a, b) => Stopwatch.GetElapsedTime(a, b).TotalMilliseconds).Order().ToArray();
+            report.Line(gapsMs.Length == 0 ? "frames: none seen" : $"frame gap: median {gapsMs[gapsMs.Length / 2]:F1} ms, 99th percentile {gapsMs[(int)(gapsMs.Length * 0.99)]:F1} ms, longest {gapsMs[^1]:F1} ms, over {gapsMs.Length} frames");
+        }
     }
 
     private static CloudLayer[] Clouds(double upM = 0) => [new CloudLayer(CloudType.CU, 2, BaseM + upM, TopM: TopM + upM)];

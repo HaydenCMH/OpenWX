@@ -59,10 +59,10 @@ With volumetric clouds this is done: rain and snow were seen to fall on the grou
 - **Command:** `wxctl run --depiction StationGrid`, with volumetric clouds off in P3D's graphics settings.
 - **Look for:** rain on the ground and while climbing between the layers, and none above the thickest one. Does a sky reported as overcast hide the sun?
 
-## M5-1: a long flight with cloud tops — waiting for the user
+## M5-1: a long flight with all cloud layers — waiting for the user
 
-The rest of this check was done on 2026-12-24 at KMIE, with the aircraft held still: tops arrive and stay, no flicker, no stutter, no grey sky. See `docs/sim-findings.md`.
+The rest was seen on 2026-12-24 at KMIE, with the aircraft held still: tops and all layers are drawn, no flicker, no stutter. See `docs/sim-findings.md`.
 
 - **Settings:** volumetric clouds on, Enhanced Atmospherics as usual.
-- **Command:** `wxctl run`, for a flight of an hour or more through changing weather.
-- **Look for:** no crash, and no message that the cloud add-on does not answer. Do clouds jump when the sky changes, at most every 10 minutes? Is the sky above them ever grey?
+- **Command:** `wxctl run`, for a flight of an hour or more through changing weather, in some of it above FL200.
+- **Look for:** no crash, and no message that the cloud add-on does not answer. Do clouds jump when the sky changes, at most every 10 minutes? Do old clouds stay where the weather reports none? Is there a visible edge at about 10,000 ft above the ground under high cloud, where the haze ends? Is the sky ever grey?
