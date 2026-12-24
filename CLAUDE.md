@@ -52,7 +52,7 @@ Data flow: sources -> `WeatherData` -> `WeatherField` (fusion) -> `IDepictionStr
 - `wxctl plan --lat 51.47 --lon -0.45 --alt 35000` prints the exact strings that would be injected, with no sim needed.
 - `wxctl replay` flies the recorded weather of both tracks through `FakeSimLink`, in both depictions, and fails if anything changes too fast. This is M3's exit check. The default tests run it too.
 - `wxctl replay --faults [--seed N]` flies 4 hours through the real host and downloads while the network, data, disk, clock and sim fail. This is M4's exit check, about 5 seconds. The default tests run it too, except for its memory check.
-- `wxctl run` keeps the sim's weather live until Ctrl+C, and prints a line a minute comparing the aircraft's weather with what was sent. `--depiction SingleField|StationGrid` overrides config.json. Only one program at a time may send live weather, so it refuses while the tray app does, and the other way round.
+- `wxctl run` keeps the sim's weather live until Ctrl+C, and prints a line a minute comparing the aircraft's weather with what was sent. `--depiction SingleField|StationGrid` and `--sync-time true|false` override config.json. Only one program at a time may send live weather, so it refuses while the tray app does, and the other way round.
 
 Create these in M0 and keep this list correct when they change.
 
@@ -147,7 +147,7 @@ SimConnect does not report which clouds are on, so the user sets `Depiction` in 
 
 ### The sim's clock
 
-`SyncTime` in config.json, off by default, keeps the sim on real time (`ClockSync`). We set UTC only, with the `ZULU_*_SET` events, and P3D works out the local time. It corrects a difference of 30 s or more, and seldom, as P3D may redraw for a new time. It waits while the sim is paused, in a menu or not at normal speed, and gives up until the next flight if the clock does not follow. Not seen in P3D yet: M5-7 in `docs/sim-checks.md`.
+`SyncTime` in config.json, off by default, keeps the sim on real time (`ClockSync`). We set UTC only, with the `ZULU_*_SET` events, and P3D works out the local time. It corrects a difference of 30 s or more. Setting minutes and seconds is free, but the hour or day stops P3D for over a second and a large jump for up to 15 s, so small corrections never touch the hour. It waits while the sim is paused, in a menu or not at normal speed, and gives up until the next flight if the clock does not follow. Seen working while parked: M5-7 in `docs/sim-checks.md`.
 
 ## Engine rules
 
@@ -183,7 +183,7 @@ Finish one before starting the next. Each ends with its exit check passing, a me
 - **M5 Product.** In this order:
   1. Cloud layers and tops with volumetric clouds. Built on `m5-cloud-tops`; merges once a long flight goes well.
   2. Tray UI, settings, and an installer that includes the add-on. Built on `m5-tray`; its check with P3D is M5-2 in `docs/sim-checks.md`.
-  3. Icing and turbulence, with SIGMETs. Built on `m5-hazards`, tested offline only; its check with P3D is M5-6 in `docs/sim-checks.md`.
+  3. Icing and turbulence, with SIGMETs. Built on `m5-hazards`, the strings reach P3D but their effect has not been seen; its check is M5-6 in `docs/sim-checks.md`.
   4. Historical weather.
 
 ## Git (local only)

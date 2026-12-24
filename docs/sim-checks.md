@@ -77,18 +77,18 @@ The rest was seen on 2026-12-24 at KMIE, with the aircraft held still: tops and 
 - **Then:** stop and start the weather, switch the cloud setting and back, close the window and open it from the icon, start the app twice, close P3D and start it again, exit.
 - **Setup again:** with P3D running, "Update or repair" with the same version works. Uninstall with P3D open says to close it. Uninstall once from setup and once from Windows' list of installed apps. Afterwards the shortcut, the entry, the app and the add-on folder are gone, and settings are still there.
 
-## M5-7: the sim's clock on real time — nothing seen in P3D yet
+## M5-7: the sim's clock on real time — works parked, waiting on the user in flight
 
-- **Not known:** whether P3D takes the `ZULU_*_SET` events and `CLOCK_SECONDS_ZERO` as named, whether it reports `ZULU YEAR`, `ZULU DAY OF YEAR` and `ZULU TIME`, and how long it stops when the time changes.
-- **Before:** load a flight at another time of day and another date, live weather on. Then tick "Keep P3D on the real time" in the app.
-- **Look for:** within about 15 s the date and time are right in UTC, and the local time is right for the place, also in a time zone other than the PC's. The log says so once or twice, not again and again. How long does the picture stop? Are the light and season right?
+- **Done:** measured parked at KRND on 2026-12-24 with `wxctl run --sync-time true` (see "Date and time" in sim-findings.md). Large and small corrections, date, local time and daylight saving are right.
+- **Before:** live weather on, "Keep P3D on the real time" ticked in the app. Best ticked at the gate, as a large jump stops P3D for up to 15 s.
+- **Look for:** does a long flight across time zones stay on the right local time, without a stop? Are light and season right?
 - **Then:** pause for two minutes and go on: it catches up. Fly at 4x: it stays out of the way until back at 1x. Untick it and set another time: it stays.
 
-## M5-6: icing and turbulence — nothing seen in P3D yet
+## M5-6: icing and turbulence — strings arrive, effect not seen yet
 
-- **Not known:** how rough each level feels, whether ice forms on the aircraft, and whether P3D keeps `&D304MG` on the surface wind. P3D also adds turbulence of its own in heaped cloud.
-- **First, parked (Claude can do this):** read back a string with each turbulence level at the surface and aloft and each icing level in a cloud, then hold the aircraft in each and measure how it moves and whether its ice sensors rise.
-- **Then, in flight:** `wxctl plan --lat .. --lon .. --alt ..` names any SIGMET there and gives the levels. Fly through one, and through cloud between 0 and -15 C with anti-ice off.
+- **Done:** every level reads back as sent, on the ground and aloft. A parked aircraft feels no turbulence, and got no ice, though it may not have been in the cloud (see "Turbulence and icing" in sim-findings.md).
+- **Next, in the air (Claude can do this if the user agrees to it flying the aircraft):** let it fly level for some seconds in each turbulence level and measure G force, bank and vertical speed. Hold it inside cloud at -8 C with each icing level and watch `STRUCTURAL ICE PCT`.
+- **Then, the user in flight:** `wxctl plan --lat .. --lon .. --alt ..` names any SIGMET there and gives the levels. Fly through one, and through cloud between 0 and -15 C with anti-ice off.
 - **Look for:** is moderate bearable for minutes, also with the autopilot on? Does it come and go gradually? Is calm air calm? Does ice build up in cold cloud, and none outside it? Do the clouds flicker when only their icing changes?
 
 ## M5-5: grey overcast — stills done, waiting on the user in flight

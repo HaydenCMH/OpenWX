@@ -4,7 +4,8 @@ namespace Wx.App;
 
 /// <summary>
 /// Keeps the sim's clock on real time. Only UTC is set: P3D works out the local time where the aircraft is.
-/// It corrects seldom, because P3D may redraw the light and scenery for a new time. It has no clock of its own.
+/// P3D stops for a second or more when the hour or the day is set, but not for minutes and seconds, so a small
+/// correction sets only those. It has no clock of its own.
 /// </summary>
 public sealed class ClockSync
 {
@@ -81,7 +82,7 @@ public sealed class ClockSync
         }
 
         var isFullMinute = now.Second < FullMinuteS;
-        if ((tries > 0 && (now - triedUtc).Duration() < BetweenTries) || (off < FarOff && !isFullMinute))
+        if ((tries > 0 && (now - triedUtc).Duration() < BetweenTries) || (off < FarOff && (!isFullMinute || sim.Hour != now.Hour)))
         {
             return null;
         }

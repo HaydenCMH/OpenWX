@@ -32,6 +32,22 @@ public class ClockSyncTests
         Assert.InRange(offS, 0, 90);
         Assert.InRange(sent.Count, 2, 6);
         Assert.All(sent, c => Assert.True(c.IsFullMinute));
+
+        // Setting the hour stops P3D for a second.
+        Assert.All(sent, c => Assert.DoesNotContain(c.Events(), e => e.Name == "ZULU_HOURS_SET"));
+    }
+
+    [Fact]
+    public void WaitsWithASmallCorrectionUntilBothAreInTheSameHour()
+    {
+        // 13 minutes and 40 seconds before 20:00. The sim is 40 s behind all the time.
+        var sync = new ClockSync();
+        var first = Enumerable.Range(780, 180).Select(i =>
+        {
+            sync.Handle(new SimTime(Start.AddSeconds(i - 40)));
+            return sync.Step(Start.AddSeconds(i), 1);
+        }).First(c => c is not null)!;
+        Assert.Equal(new DateTimeOffset(2026, 12, 24, 20, 1, 0, TimeSpan.Zero), first.To);
     }
 
     [Fact]

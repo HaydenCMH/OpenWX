@@ -314,6 +314,25 @@ Seen in window captures (about 20:30-20:45Z), nine stations 10 NM apart, aircraf
 - `8ST` is not solid: gaps of blue remain. `CLR` still shows faint cirrus streaks that never change; cause unknown, possibly the sky texture.
 - Unmerged updates of nine stations: longest frame 59-61 ms, again even with identical strings or only a wind change.
 
+## Date and time
+
+P3D 5.4.9, parked at KRND, 2026-12-24, 20:00-20:12Z.
+
+- `ZULU_YEAR_SET`, `ZULU_DAY_SET` (day of the year), `ZULU_HOURS_SET` and `ZULU_MINUTES_SET` do what their names say, and `CLOCK_SECONDS_ZERO` goes back to the start of the minute. `ZULU YEAR`, `ZULU DAY OF YEAR` and `ZULU TIME` report the result.
+- P3D works out the local time, daylight saving included: the zone read 6 h in December and 5 h in July.
+- **Minutes and seconds cost nothing:** no frame gap over 200 ms in 6 tries. An hour or a day stops the sim three times, for about 1.2 s together. The year alone cost nothing.
+- **A jump between day and night or between seasons can stop it for much longer**, at once or some 10 s later: 7.6 s, 14.9 s, and once more than 6 s.
+- The engine took it from 04:06Z on 21 June to the right time on 24 December in one correction. A sim 41 s behind was put right at the full minute, with no frame longer than 26 ms, and then agreed to the second.
+
+## Turbulence and icing
+
+Same session, `GLOB`, volumetric clouds, F-35A.
+
+- **All five turbulence levels read back as sent**, on the surface wind (`27025KT&D304MG`) and aloft (`27030KT&A1000MG`). Without `&D` the surface wind reads back `&D304NG`, so 304 m is P3D's own depth.
+- **A parked aircraft feels none of it.** `AMBIENT WIND` in all axes and `G FORCE` did not vary at all in 8 s at any level, even `S`. It has to be measured in flight.
+- Icing `S` and `N` in `8ST002&ST000FLVN000S` read back as sent.
+- Not settled: whether ice forms. `STRUCTURAL ICE PCT` and `PITOT ICE PCT` stayed 0 for 40 s with that cloud at -9 C, but `AMBIENT IN CLOUD` was 0 too, so the parked aircraft may not have been in it. The same for 40 s of freezing rain (`8ST020&ST000FMHR000S`, -3 C). No pictures: the window was covered or minimised.
+
 ## What M0 settled
 
 | Question | Answer |
