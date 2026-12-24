@@ -34,6 +34,7 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
     private readonly HashSet<string> missing = [];
     private IReadOnlyList<SurfaceReport>? reports;
     private ModelAtmosphere? model;
+    private IReadOnlyList<Sigmet> sigmets = [];
     private StationPlan? plan;
     private WeatherColumn? air;
     private bool newData;
@@ -61,7 +62,8 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
     private WeatherMode OurMode => strategy.GlobalMode ? WeatherMode.Global : WeatherMode.Custom;
 
     /// <summary>Gives it new weather data. Nothing is sent before the first call.</summary>
-    public void Update(IReadOnlyList<SurfaceReport> newReports, ModelAtmosphere newModel) => (reports, model, newData) = (newReports, newModel, true);
+    public void Update(IReadOnlyList<SurfaceReport> newReports, ModelAtmosphere newModel, IReadOnlyList<Sigmet>? newSigmets = null) =>
+        (reports, model, sigmets, newData) = (newReports, newModel, newSigmets ?? [], true);
 
     /// <summary>Forgets what was sent, because the sim has: it was restarted or loaded a flight. Keeps the data.</summary>
     public void Restart()
@@ -147,7 +149,7 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
         steppedUtc = now;
         if (starting || newData || now < plannedUtc || now - plannedUtc >= options.PositionCheck)
         {
-            var field = new WeatherField(reports, model, now);
+            var field = new WeatherField(reports, model, now, sigmets);
             plan = strategy.Plan(new PlanRequest(field, position, aircraft.GroundAltitudeM, aircraft.AltitudeM, aircraft.HeadingTrueRad, now, starting, newData, missing.Contains));
             (plannedUtc, newData) = (now, false);
         }

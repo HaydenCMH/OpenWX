@@ -84,6 +84,7 @@ public sealed class SingleField(EngineOptions options) : IDepictionStrategy
     private const double HazeAboveGroundM = 3000;
     private const double HazeStepM = 500;
 
+    private readonly SteadyHazards hazards = new(options.PlanInterval);
     private IReadOnlyList<CloudLayer>? shown;
     private DateTimeOffset changedUtc;
     private bool changing;
@@ -122,7 +123,8 @@ public sealed class SingleField(EngineOptions options) : IDepictionStrategy
             }
         }
 
-        return new StationPlan(target, [new PlannedStation(Everywhere, target with { Clouds = shown }, Follows: true)]);
+        var full = hazards.Of(StationId, shown, request.Time, c => request.Field.WithHazards(request.Position, request.GroundAltitudeM, 0, c));
+        return new StationPlan(target, [new PlannedStation(Everywhere, target with { Clouds = full }, Follows: true)]);
     }
 
     /// <summary>
@@ -170,6 +172,7 @@ public sealed class StationGrid(EngineOptions options, IReadOnlyList<StationSite
 
     private readonly Dictionary<string, StationSite> synthetic = [];
     private readonly Dictionary<string, IReadOnlyList<CloudLayer>> skies = [];
+    private readonly SteadyHazards hazards = new(options.PlanInterval);
     private readonly ILookup<MapTile, StationSite> sitesByTile = sites.ToLookup(s => MapTile.Of(s.Position));
     private IReadOnlyList<PlannedStation> others = [];
     private DateTimeOffset chosenUtc;
@@ -197,7 +200,7 @@ public sealed class StationGrid(EngineOptions options, IReadOnlyList<StationSite
                     .Where(s => s.DistanceM < options.StationRadiusM)
                     .OrderBy(s => s.DistanceM)
                     .Take(options.MaxStations)
-                    .Select(s => new PlannedStation(s.Site, Weather(s.Site, request.Field), Follows: false)),
+                    .Select(s => new PlannedStation(s.Site, Weather(s.Site, request), Follows: false)),
             ];
         }
 
@@ -218,23 +221,24 @@ public sealed class StationGrid(EngineOptions options, IReadOnlyList<StationSite
         {
             var tile = MapTile.Of(point);
             var near = sitesByTile[tile].Where(s => !request.IsMissing(s.Id)).OrderBy(s => s.Position.DistanceM(point)).Take(FollowersPerTile).ToArray();
-            followers.AddRange(near.Select(s => new PlannedStation(s, Weather(s, request.Field), Follows: true)));
+            followers.AddRange(near.Select(s => new PlannedStation(s, Weather(s, request), Follows: true)));
             if (near.Length == 0)
             {
                 // One station is the whole tile's weather, so it shows the sky above the aircraft.
                 var site = synthetic.GetValueOrDefault(tile.SyntheticId) ?? new StationSite(tile.SyntheticId, tile.Centre, 0);
                 synthetic[site.Id] = site;
-                followers.Add(new PlannedStation(site, air with { Clouds = Settle(site.Id, air.Clouds) }, Follows: true, Synthetic: true));
+                var sky = hazards.Of(site.Id, Settle(site.Id, air.Clouds), request.Time, c => request.Field.WithHazards(request.Position, request.GroundAltitudeM, 0, c));
+                followers.Add(new PlannedStation(site, air with { Clouds = sky }, Follows: true, Synthetic: true));
             }
         }
 
         return followers;
     }
 
-    private WeatherColumn Weather(StationSite site, WeatherField field)
+    private WeatherColumn Weather(StationSite site, PlanRequest request)
     {
-        var weather = field.ColumnAt(site.Position, site.ElevationM, site.ElevationM);
-        return weather with { Clouds = Settle(site.Id, weather.Clouds) };
+        var weather = request.Field.ColumnAt(site.Position, site.ElevationM, site.ElevationM);
+        return weather with { Clouds = hazards.Of(site.Id, Settle(site.Id, weather.Clouds), request.Time, c => request.Field.WithHazards(site.Position, site.ElevationM, site.ElevationM, c)) };
     }
 
     /// <summary>Keeps a station's sky until the new one is noticeably different.</summary>

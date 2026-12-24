@@ -17,10 +17,10 @@ internal sealed class LiveCommands(SourceOptions sources, EngineOptions options,
     {
         var engine = await weather.CreateEngineAsync();
         var data = await weather.LoadAsync(CancellationToken.None);
-        engine.Update(data.Reports, data.Model);
+        engine.Update(data.Reports, data.Model, data.Sigmets);
         var now = DateTimeOffset.UtcNow;
         var point = GeoPoint.FromDegrees(latitudeDeg, longitudeDeg);
-        var field = new WeatherField(data.Reports, data.Model, now);
+        var field = new WeatherField(data.Reports, data.Model, now, data.Sigmets);
         output.WriteLine($"{options.Depiction} at {latitudeDeg:F2}, {longitudeDeg:F2}, {altitudeM / Units.MetresPerFoot:F0} ft, {now:yyyy-MM-dd HH:mm}Z");
         if (options.Depiction == Depiction.SingleField)
         {
@@ -36,7 +36,12 @@ internal sealed class LiveCommands(SourceOptions sources, EngineOptions options,
             output.WriteLine($"clouds here: {(field.CloudSource(point) is { } report ? $"from {report.RawText}" : "derived from GFS cloud cover, as no METAR within 54 NM reports the sky")}");
         }
 
-        output.WriteLine("derived everywhere: cloud types, their tops (from GFS humidity, or for storms from how high surface air would rise), and visibility beyond a METAR's maximum");
+        output.WriteLine("derived everywhere: cloud types, their tops (from GFS humidity, or for storms from how high surface air would rise), icing (from cloud temperature and depth), turbulence (from the model's wind shear and the surface wind), and visibility beyond a METAR's maximum");
+        foreach (var warning in field.SigmetsAt(point))
+        {
+            output.WriteLine($"SIGMET here: {warning.Name}, {warning.Hazard}, {warning.BaseM / Units.MetresPerFoot:F0}-{warning.TopM / Units.MetresPerFoot:F0} ft until {warning.ToUtc:HH:mm}Z");
+        }
+
         output.WriteLine();
 
         // The engine spreads its calls over time, so step it until it has no more to say.
@@ -48,7 +53,7 @@ internal sealed class LiveCommands(SourceOptions sources, EngineOptions options,
                 output.WriteLine(command is SimCommand.SetObservation c ? c.Text : command);
                 if (command is SimCommand.SetObservation { Clouds: { Count: > 0 } clouds })
                 {
-                    output.WriteLine($"  layers for our add-on, with derived tops, heaps and thin upper decks lowered to where P3D draws their tops right (flat cloud at least 6,600 ft deep): {string.Join(", ", clouds.Where(l => l.BaseM < VolumetricLayers.FillerBaseM).Select(l => $"{l.Oktas}{l.Type} {l.BaseM / Units.MetresPerFoot:F0}-{l.TopM / Units.MetresPerFoot:F0} ft"))}");
+                    output.WriteLine($"  layers for our add-on, with derived tops, heaps and thin upper decks lowered to where P3D draws their tops right (flat cloud at least 6,600 ft deep): {string.Join(", ", clouds.Where(l => l.BaseM < VolumetricLayers.FillerBaseM).Select(l => $"{l.Oktas}{l.Type} {l.BaseM / Units.MetresPerFoot:F0}-{l.TopM / Units.MetresPerFoot:F0} ft, icing {l.Icing}, turbulence {l.Turbulence}"))}");
                 }
             }
         }

@@ -30,6 +30,9 @@ public sealed record WeatherColumn
     /// <summary>How far gusts exceed the surface wind.</summary>
     public double GustExcessMps { get; init; }
 
+    /// <summary>Up to <see cref="SurfaceLayerM"/>. See <see cref="Hazards"/> for the scale.</summary>
+    public double SurfaceTurbulence { get; init; }
+
     public required double SurfaceTemperatureK { get; init; }
 
     public required double SurfaceDewPointK { get; init; }
@@ -130,10 +133,11 @@ public sealed record WeatherColumn
     public SimObservation ToObservation(string stationId)
     {
         var used = Used().ToArray();
+        var surface = Hazards.ToTurbulence(SurfaceTurbulence);
         return new SimObservation(stationId)
         {
-            SurfaceWind = new SurfaceWind(SurfaceWind, GustExcessMps > 0 ? SurfaceWind.SpeedMps + GustExcessMps : null),
-            TurbulentWinds = [.. used.Select(l => new TurbulentWindLayer(l.AltitudeM - BaseM, l.Wind, Turbulence.None, WindShear.Gradual))],
+            SurfaceWind = new SurfaceWind(SurfaceWind, GustExcessMps > 0 ? SurfaceWind.SpeedMps + GustExcessMps : null, surface == Turbulence.None ? null : SurfaceLayerM, surface),
+            TurbulentWinds = [.. used.Select(l => new TurbulentWindLayer(l.AltitudeM - BaseM, l.Wind, Hazards.ToTurbulence(l.Turbulence), WindShear.Gradual))],
             Visibility = [new VisibilityLayer(VisibilityM, DepthM: HazeDepthM)],
             Clouds = Clouds,
             SkyClear = Clouds.Count == 0,

@@ -19,7 +19,7 @@ public sealed class LiveWeather : IDisposable
     {
         var retrying = new RetryingHttp(http, TimeProvider.System, Random.Shared);
         var downloader = new CachedDownloader(retrying, sources.CacheDirectory, TimeProvider.System);
-        loader = new WeatherLoader(new MetarSource(downloader, sources), new GfsSource(retrying, sources, TimeProvider.System));
+        loader = new WeatherLoader(new MetarSource(downloader, sources), new GfsSource(retrying, sources, TimeProvider.System), new SigmetSource(downloader, sources));
         stations = new StationSource(downloader, sources);
         this.options = options;
     }
