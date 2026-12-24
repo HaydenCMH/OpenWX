@@ -78,9 +78,9 @@ The rest was seen on 2026-12-24 at KMIE, with the aircraft held still: tops and 
 
 ## M5-5: grey overcast — stills done, waiting on the user in flight
 
-- **Done:** measured at KPDC on 2026-12-24 (see "Thin flat cloud above a deck" in sim-findings.md).
+- **Done:** measured at KPDC on 2026-12-24 (see "Thin flat cloud above a deck" in sim-findings.md), and climbed through with app 0.5.2 live, in steps: grey, cloud most of the way, clear above from 20,000 ft.
 - **Where:** a climb through a thick overcast, best with rain or snow, volumetric clouds, daylight. App 0.5.2 or later.
-- **Look for:** is the overcast grey from the ground? Is it cloud nearly all the way up, with some slots of sky? Does it end near the top that `wxctl plan` gives? Is the sky still right near sunset, and at night?
+- **Look for:** is the overcast grey from the ground? Is it cloud nearly all the way up, with some slots of sky? Does it end near the top that `wxctl plan` gives? Does anything flicker or jump on the way, which stills cannot show? Is the sky still right near sunset, and at night?
 
 ## M5-4: lower tops for heaped cloud — stills done, waiting on the user in flight
 
