@@ -43,6 +43,8 @@ public sealed class TrayTests : IDisposable
         Assert.Equal(6, status.NearestDistanceM / Units.MetresPerNauticalMile, 0.1); // A tenth of a degree of latitude is 6 NM.
         Assert.Equal("wind 090 at 10 kt, 20 °C, 1013 hPa", status.AtAircraft);
         Assert.Null(status.AddOnWorks);
+        Assert.Contains(("Cloud add-on", "Waiting for its first answer"), status.Lines(Now));
+        Assert.Contains(("Cloud add-on", "–"), new WeatherStatus(WeatherState.Stopped).Lines(Now)); // It is not asked then.
         Assert.True(status.NeedsAttention);
         Assert.Contains(("Problem", "using old METARs: no network"), status.Lines(Now));
         Assert.Contains(status.Lines(Now), l => l.Value.EndsWith("6 NM away, 30 min old", StringComparison.Ordinal));

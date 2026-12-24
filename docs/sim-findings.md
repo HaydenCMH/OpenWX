@@ -244,9 +244,23 @@ Seen in window captures (about 20:30-20:45Z), nine stations 10 NM apart, aircraf
 - **After a hold the TFDi 717 rolls off by itself**, parking brake set: 12.7, 20.8 and 38 kt, once after standing still for 10 s. Cause unknown. Leave it frozen, or let the user place it.
 - **In that climb wind and temperature followed the string.** From 9,658 to 10,685 ft in 30 s: at most 0.04 kt, 0.8 degrees and 0.09 C between one second and the next. Pressure moved once by 0.33 hPa, which is the 0.01 inHg step of the `A` group.
 - **`GLOB` temperatures run straight from sea level to the first layer**, whatever the ground does. KRND, 232 m, 5.4.9.28482, 2026-12-24 18:44Z: `09/-08 05/-09&A600` gave 7.5 C at the aircraft for a reported 9.3 C. The engine now bends the two layers around the ground to fit (`WeatherColumn.Through`). Seen working at KPDC, 201 m, 18:50Z: -7.0 C for a reported -7.1.
-- **An overcast can look like a blue sky from below.** KPDC, 5.4.9.28482, 2026-12-24 18:50Z, daylight, tray app 0.5.1, `-SN SCT015 BKN023 OVC032`: `4CU` 2,159-2,861 ft, `5CU` 2,959-3,761 and `8ST` 3,859-21,248, snow in all. The picture looked like a clear blue sky with snow falling. With the contrast raised, cloud covered all of it. Why it is blue is unknown.
+- **An overcast can look like a blue sky from below.** KPDC, 5.4.9.28482, 2026-12-24 18:50Z, daylight, tray app 0.5.1, `-SN SCT015 BKN023 OVC032`: `4CU` 2,159-2,861 ft, `5CU` 2,959-3,761 and `8ST` 3,859-21,248, snow in all. The picture looked like a clear blue sky with snow falling. With the contrast raised, cloud covered all of it. It is the thickness, see below.
 - **A climb through that sky with the tray app live**, aircraft held at 11 heights from 1,600 to 30,000 ft, 18:55Z. Open below at 1,600 and 2,700 ft with cloud lower on one side, ground still visible at 3,500, solid with snow at 5,000.
-  - **Inside the thick deck everything was deep blue** up to at least 9,000 ft, not grey, and pale grey at 15,000. The undersides were dark blue too. `8ST` of 2,000 ft at Lihue was pale grey from below, so the depth of 17,000 ft may be the cause. Not tested.
+  - **Inside the thick deck everything was deep blue** up to at least 9,000 ft, not grey, and pale grey at 15,000. The undersides were dark blue too. `8ST` of 2,000 ft at Lihue was pale grey from below, so the depth looked like the cause, and is:
+  - **The thicker an overcast, the bluer P3D draws it, from below and inside.** One `8ST` from 3,859 ft with light snow, app stopped, live weather's own text, 18:58Z. Middle colour (R,G,B) of the sky from 1,600 ft, and inside at 5,500 ft:
+
+    | Thickness | From below | Inside |
+    |---|---|---|
+    | 2,000 ft | 138,163,190 | 144,164,186 |
+    | 5,000 ft | 141,166,191 | 146,166,187 |
+    | 8,000 ft | 128,156,186 | 120,144,175 |
+    | 12,000 ft | 102,138,177 | 80,114,159 |
+    | 17,400 ft | 85,126,172 | 56,97,151 |
+
+  - Snow makes no difference at 17,400 ft. Splitting that depth into three touching `8ST` hardly helps (90,130,174).
+  - **A gap helps.** `8ST` 3,859-8,859 ft plus `8ST` 19,200-21,248 looks like the 5,000 ft one from below (141,165,191), with clear air between the decks at 14,500 ft. Three decks of 3,000, 1,500 and 1,548 ft were bluer (100,136,177).
+  - At 24,500 ft both skies with a top deck asked to end at 21,248 ft were still solid white cloud, so that top was drawn over 3,000 ft too high.
+  - One daylight, one place. Other sun heights are not tested.
   - At 15,000 ft the engine had put in a `1CU` at 9,242 ft from the blended reports, which cut the `8ST` from 21,248 to 9,143 ft. Fixed since: `CloudTops` keeps such cloud inside the deck, and `SkySteps` lowers a top before it adds a layer below it. The pictures above 15,000 ft show the wrong sky: loose heaps, and clear above from 24,000.
 - **P3D's own text for `GLOB` lists the add-on's layers, not those of our text.** There it read back `4CU021 5CU029 8ST038`, where we had sent `8CU030 8ST039`. So a base we lower may also reach P3D's ATIS.
 - **P3D reports the aircraft before it runs add-ons.** After a flight load, our add-on first answered 26 s after the first report of the aircraft.

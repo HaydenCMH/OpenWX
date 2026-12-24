@@ -115,9 +115,11 @@ internal sealed class TrayApp : ApplicationContext
         if (runner.IsOn)
         {
             await runner.StopAsync();
+            log("Live weather stopped.");
         }
         else
         {
+            log("Live weather started.");
             runner.Start();
         }
     }
