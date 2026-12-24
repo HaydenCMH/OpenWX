@@ -28,9 +28,9 @@ Claude can capture the sim window, so this check needs the user only to switch t
   3. When the sky changes, in small steps at least 30 s apart, how does it look? Does an odd sky flash up for about a second?
   4. Do cloud base and cover match the METAR of the airport below?
 
-## M3-2: live weather with legacy clouds — waiting for the user
+## M3-2: live weather with legacy clouds — ground done, waiting for the user in flight
 
-Nothing in `StationGrid` has been seen with legacy clouds, and the cost of creating a station was only measured with volumetric ones.
+On the ground at KPDC it matched the reports on 2026-12-24, and airports around had their own weather. The cost of creating a station was only measured with volumetric ones.
 
 - **Location:** first near several airports, then over an ocean at least 500 NM from land.
 - **Settings:** volumetric clouds off.
@@ -57,6 +57,7 @@ With volumetric clouds this is done: rain and snow were seen to fall on the grou
 
 - **Location:** an airport reporting rain under two or more cloud layers.
 - **Command:** `wxctl run --depiction StationGrid`, with volumetric clouds off in P3D's graphics settings.
+- **Done:** snow falls on the ground at KPDC under three layers, 2026-12-24.
 - **Look for:** rain on the ground and while climbing between the layers, and none above the thickest one. Does a sky reported as overcast hide the sun?
 
 ## M5-1: a long flight with all cloud layers — waiting for the user

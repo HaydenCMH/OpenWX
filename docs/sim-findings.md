@@ -130,7 +130,10 @@ Longest frame after each action, `CloudQuality=4`, about 60 stations already set
 - `SingleField`: longest frame 122 ms at the start (71-75 ms the first time), then 25 ms.
 - **Smoothing works in the sim.** A made-up METAR change at KRND, from `33015KT CLR 13/05 A2990` to `15025KT 5SM OVC040 25/15 A2955`, about 22:00Z: the wind took 40 s to turn, the fastest changes in 10 s were 11 kt, 2.0 C and 1.0 hPa, and no frame was longer than 70 ms in either mode after the start.
 - `StationGrid`: one freeze of 1.2-2.1 s at the start, then 25 ms once set up. No synthetic station was needed there.
-- Not seen yet: either mode in flight, or `StationGrid` with legacy clouds.
+- **`StationGrid` works with legacy clouds, on the ground.** KPDC, 5.4.9.28482, 2026-12-24 19:35-19:38Z, app 0.5.2 switched to legacy, `CloudQuality=0` with Enhanced Atmospherics on. Ambient 270/16, -7.0 C, 1003.0 hPa and 6,445 m match `27016G21KT 4SM M07/M11 A2962`. Snow falls under a pale grey sky.
+  - Interpolated weather at nine airports out to 75 NM has the clouds each one reports, blended with neighbours: KLSE `8ST035` (OVC029), KEFT `25025G33KT 6ST033 6ST040` (25026G34KT BKN023 BKN030). KPVB and KLNR have KPDC's wind, as the followers of the aircraft should.
+  - Station read-back was stale throughout: KPDC gave `CLR` and KLSE P3D's default weather two minutes after the start. Again: never check with it.
+- Not seen yet: `StationGrid` with legacy clouds in flight.
 
 ## Pause, slew and time acceleration
 
