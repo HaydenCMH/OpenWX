@@ -231,15 +231,19 @@ public sealed class TrayTests : IDisposable
                     Now);
                 window.AddLog(Now, "Connected to Prepar3D.");
                 window.PerformLayout();
-                using var picture = new System.Drawing.Bitmap(window.Width, window.Height);
-                window.DrawToBitmap(picture, new System.Drawing.Rectangle(System.Drawing.Point.Empty, window.Size));
-                picture.Save(Path.Combine(AppContext.BaseDirectory, "status-window.png"), ImageFormat.Png);
+                Draw(window, "status-window.png");
+                using var question = new QuestionWindow("Uninstall P3D Live Weather?", "This removes the app and its add-on for Prepar3D.", "Also remove settings, the log and downloaded weather", "Uninstall", "Cancel") { TopLevel = false };
+                question.Visible = true;
+                Draw(question, "question-window.png");
                 var texts = All(window).Select(c => c.Text).ToArray();
                 Assert.Contains("Live weather is on", texts);
                 Assert.Contains("Stop live weather", texts);
                 Assert.Contains("21:30:00Z Connected to Prepar3D.", texts);
                 Assert.Contains("GFS run of Wed 12Z", texts);
-                Assert.Contains("Volumetric (one sky, all cloud layers)", texts);
+                Assert.Contains("Volumetric: one sky, with all cloud layers", texts);
+                Assert.Equal(["Volumetric: one sky, with all cloud layers"], All(window).OfType<System.Windows.Forms.RadioButton>().Where(b => b.Checked).Select(b => b.Text));
+                All(window).OfType<System.Windows.Forms.RadioButton>().Single(b => !b.Checked).Checked = true;
+                Assert.Equal([Depiction.StationGrid], chosen); // Told once, not once for each of the two.
             }
             catch (Exception exception)
             {
@@ -250,6 +254,13 @@ public sealed class TrayTests : IDisposable
         thread.Start();
         thread.Join();
         Assert.Null(fault);
+
+        static void Draw(System.Windows.Forms.Form form, string name)
+        {
+            using var picture = new System.Drawing.Bitmap(form.Width, form.Height);
+            form.DrawToBitmap(picture, new System.Drawing.Rectangle(System.Drawing.Point.Empty, form.Size));
+            picture.Save(Path.Combine(AppContext.BaseDirectory, name), ImageFormat.Png);
+        }
 
         static IEnumerable<System.Windows.Forms.Control> All(System.Windows.Forms.Control root) =>
             root.Controls.Cast<System.Windows.Forms.Control>().SelectMany(c => All(c).Prepend(c));

@@ -8,57 +8,65 @@ internal sealed class StatusWindow : Form
 {
     private const int LogLines = 200;
 
-    private readonly Label headline = new() { AutoSize = true, Margin = new Padding(3, 3, 3, 12) };
-    private readonly TableLayoutPanel rows = new() { ColumnCount = 2, AutoSize = true, Dock = DockStyle.Top };
+    private readonly Label headline = new() { AutoSize = true, Margin = new Padding(0, 0, 0, 10) };
+    private readonly TableLayoutPanel rows = new() { ColumnCount = 2, AutoSize = true };
     private readonly Dictionary<string, Label> values = [];
-    private readonly ComboBox clouds = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 330, AccessibleName = "Cloud setting in P3D" };
-    private readonly Button toggle = new() { AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
-    private readonly TextBox history = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, AccessibleName = "Log" };
+    private readonly TickChoice volumetric = new("Volumetric: one sky, with all cloud layers");
+    private readonly TickChoice legacy = new("Legacy: weather differs from place to place");
+    private readonly OutlineButton toggle = new("Start live weather");
+    private readonly TextBox history = new()
+    {
+        Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, BackColor = Theme.Panel, ForeColor = Theme.Text, AccessibleName = "Log",
+    };
+
     private readonly Queue<string> lines = [];
     private bool showing;
 
     public StatusWindow(Depiction depiction)
     {
+        Theme.Apply(this);
         Text = "P3D Live Weather";
-        Font = new Font("Segoe UI", 9.75f);
-        AutoScaleDimensions = new SizeF(96, 96);
-        AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(560, 480);
-        MinimumSize = new Size(480, 420);
+        ClientSize = new Size(600, 640);
+        MinimumSize = new Size(500, 560);
         StartPosition = FormStartPosition.CenterScreen;
-        ShowIcon = false;
         MaximizeBox = false;
         headline.Font = new Font(Font.FontFamily, 14);
+        Theme.DarkenScrollBars(history);
 
         rows.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        clouds.Items.AddRange(["Volumetric (one sky, all cloud layers)", "Legacy (weather differs from place to place)"]);
         ShowDepiction(depiction);
-        clouds.SelectedIndexChanged += (_, _) =>
+        volumetric.CheckedChanged += (_, _) =>
         {
+            // One of the two always changes with the other.
             if (!showing)
             {
-                DepictionChosen?.Invoke(clouds.SelectedIndex == 0 ? Depiction.SingleField : Depiction.StationGrid);
+                DepictionChosen?.Invoke(volumetric.Checked ? Depiction.SingleField : Depiction.StationGrid);
             }
         };
         toggle.Click += (_, _) => ToggleAsked?.Invoke();
 
+        var clouds = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false };
+        clouds.Controls.AddRange([volumetric, legacy, new Label { Text = "Must match the clouds chosen in P3D's own settings.", AutoSize = true, ForeColor = Theme.Muted, Margin = new Padding(3, 4, 3, 0) }]);
+
+        var buttons = new FlowLayoutPanel { FlowDirection = FlowDirection.RightToLeft, AutoSize = true, Dock = DockStyle.Fill, Margin = Padding.Empty };
+        buttons.Controls.Add(toggle);
+
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), RowCount = 5, ColumnCount = 1 };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        for (var i = 0; i < 4; i++)
+        foreach (var size in new[] { SizeType.AutoSize, SizeType.AutoSize, SizeType.AutoSize, SizeType.Percent, SizeType.AutoSize })
         {
-            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layout.RowStyles.Add(new RowStyle(size, 100));
         }
 
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.Controls.Add(headline);
-        layout.Controls.Add(rows);
-        layout.Controls.Add(new Label { Text = "Volumetric Clouds in P3D's graphics settings must match \"Clouds in P3D\".", AutoSize = true, ForeColor = SystemColors.GrayText, Margin = new Padding(3, 0, 3, 8) });
-        layout.Controls.Add(toggle);
-        layout.Controls.Add(history);
+        layout.Controls.Add(new Section("Weather", rows));
+        layout.Controls.Add(new Section("Clouds in P3D", clouds));
+        layout.Controls.Add(new Section("Log", history));
+        layout.Controls.Add(buttons);
         Controls.Add(layout);
         ShowStatus(new WeatherStatus(WeatherState.Stopped), isOn: false, DateTimeOffset.UnixEpoch);
-        AddRow("Clouds in P3D", clouds);
+        ActiveControl = toggle;
     }
 
     public event Action? ToggleAsked;
@@ -68,24 +76,29 @@ internal sealed class StatusWindow : Form
     public void ShowDepiction(Depiction depiction)
     {
         showing = true;
-        clouds.SelectedIndex = depiction == Depiction.SingleField ? 0 : 1;
+        (depiction == Depiction.SingleField ? volumetric : legacy).Checked = true;
         showing = false;
     }
 
     public void ShowStatus(WeatherStatus status, bool isOn, DateTimeOffset now)
     {
         headline.Text = status.Headline;
+        headline.ForeColor = status.State is WeatherState.Failed or WeatherState.LeftAlone ? Theme.Accent : Theme.Text;
         toggle.Text = isOn ? "Stop live weather" : "Start live weather";
         foreach (var (name, value) in status.Lines(now))
         {
             if (!values.TryGetValue(name, out var label))
             {
-                values[name] = label = new Label { AutoSize = true, Margin = new Padding(3, 3, 3, 6), UseMnemonic = false };
-                AddRow(name, label);
+                values[name] = label = new Label { AutoSize = true, Margin = new Padding(3, 3, 3, 5), UseMnemonic = false };
+                rows.Controls.Add(new Label { Text = name + ":", AutoSize = true, ForeColor = Theme.Muted, Margin = new Padding(3, 3, 12, 5) });
+                rows.Controls.Add(label);
             }
 
             label.Text = value;
         }
+
+        values["Problem"].ForeColor = status.Problem.Length > 0 ? Theme.Accent : Theme.Text;
+        values["Cloud add-on"].ForeColor = status.AddOnWorks == false ? Theme.Accent : Theme.Text;
     }
 
     /// <summary>Can be called from any thread.</summary>
@@ -117,11 +130,5 @@ internal sealed class StatusWindow : Form
         }
 
         base.OnFormClosing(e);
-    }
-
-    private void AddRow(string name, Control value)
-    {
-        rows.Controls.Add(new Label { Text = name, AutoSize = true, ForeColor = SystemColors.GrayText, Margin = new Padding(3, 3, 12, 6) });
-        rows.Controls.Add(value);
     }
 }

@@ -17,7 +17,7 @@ A live weather engine for Prepar3D v5 (64-bit, Windows). It downloads real obser
 - Engine, CLI and tests: C# on .NET 10, x64, nullable enabled, warnings as errors, xUnit.
 - Sim link: a small C++ DLL, `WxBridge`, that links the SDK's static `SimConnect.lib` and exposes a plain C ABI for P/Invoke. Reason: the SDK's managed wrapper targets .NET Framework. Keep all logic out of the DLL. Build it x64 with toolset v142 or later. Release uses `/MD` with `SimConnect.lib`; Debug uses `/MDd` with `SimConnectDebug.lib`.
 - Cloud add-on: `WxClouds`, a small C++ DLL built against the SDK's PDK headers, which P3D loads itself. See "The add-on" below.
-- UI: `Wx.Tray`, a tray icon plus a small status window, in Windows Forms. The same single file is the installer: it is setup when `WxBridge.dll` is not beside it, and the app when it is.
+- UI: `Wx.Tray`, a tray icon plus a small status window, in Windows Forms. It looks like P3D's settings screen; all colours and controls are in `Theme.cs`. Use no files of P3D for this. The same single file is the installer: it is setup when `WxBridge.dll` is not beside it, and the app when it is.
 - Add a NuGet package only if it replaces 200+ lines of our code and is MIT, BSD or Apache licensed.
 
 ## Layout

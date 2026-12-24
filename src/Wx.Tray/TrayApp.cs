@@ -31,7 +31,7 @@ internal sealed class TrayApp : ApplicationContext
         };
         runner = new LiveRunner((report, stop) => run(report, log, stop), log, TimeSpan.FromSeconds(15));
 
-        var menu = new ContextMenuStrip();
+        var menu = new ContextMenuStrip { Renderer = new DarkMenuRenderer(), ShowImageMargin = false };
         menu.Items.Add("Show status", null, (_, _) => ShowWindow());
         menu.Items.Add(startStop);
         menu.Items.Add(new ToolStripSeparator());
@@ -92,7 +92,7 @@ internal sealed class TrayApp : ApplicationContext
         var status = runner.Status;
         window.ShowStatus(status, runner.IsOn, DateTimeOffset.UtcNow);
         startStop.Text = runner.IsOn ? "Stop live weather" : "Start live weather";
-        var colour = status.NeedsAttention ? Color.Orange : status.State == WeatherState.Live ? Color.LimeGreen : Color.LightGray;
+        var colour = status.NeedsAttention ? Theme.Accent : status.State == WeatherState.Live ? Color.LimeGreen : Color.LightGray;
         if (!icons.TryGetValue(colour, out var image))
         {
             icons[colour] = image = CloudIcon(colour);
