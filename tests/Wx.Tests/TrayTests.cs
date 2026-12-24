@@ -275,6 +275,17 @@ public sealed class TrayTests : IDisposable
                 window.AddLog(Now, "Connected to Prepar3D.");
                 window.PerformLayout();
                 Draw(window, "status-window.png");
+
+                // However small the user makes it, and however much it says, the button and some of the log can be seen.
+                window.Size = new System.Drawing.Size(1, 1);
+                window.ShowStatus(new WeatherStatus(WeatherState.LeftAlone) { Nearest = Report("KAAA", 33), AddOnWorks = false, Problem = string.Concat(Enumerable.Repeat("using old METARs, as there is no network. ", 6)) }, isOn: true, Now);
+                window.PerformLayout();
+                Draw(window, "status-window-small.png");
+                var button = window.RectangleToClient(ScreenBox(All(window).OfType<System.Windows.Forms.Button>().Single()));
+                var log = window.RectangleToClient(ScreenBox(All(window).OfType<System.Windows.Forms.TextBox>().Single()));
+                Assert.True(window.ClientRectangle.Contains(button), $"{button} in {window.ClientRectangle}");
+                Assert.True(log.Height > 40 && log.Bottom <= button.Top, $"{log} above {button}");
+                window.ShowStatus(new WeatherStatus(WeatherState.Live) { ModelCycleUtc = Now.AddHours(-9.5) }, isOn: true, Now);
                 using var question = new QuestionWindow("Uninstall P3D Live Weather?", "This removes the app and its add-on for Prepar3D.", "Also remove settings, the log and downloaded weather", "Uninstall", "Cancel") { TopLevel = false };
                 question.Visible = true;
                 Draw(question, "question-window.png");
@@ -304,6 +315,8 @@ public sealed class TrayTests : IDisposable
             form.DrawToBitmap(picture, new System.Drawing.Rectangle(System.Drawing.Point.Empty, form.Size));
             picture.Save(Path.Combine(AppContext.BaseDirectory, name), ImageFormat.Png);
         }
+
+        static System.Drawing.Rectangle ScreenBox(System.Windows.Forms.Control control) => control.Parent!.RectangleToScreen(control.Bounds);
 
         static IEnumerable<System.Windows.Forms.Control> All(System.Windows.Forms.Control root) =>
             root.Controls.Cast<System.Windows.Forms.Control>().SelectMany(c => All(c).Prepend(c));
