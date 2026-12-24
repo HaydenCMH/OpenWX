@@ -119,6 +119,30 @@ public class SkyTests
         Assert.Equal(["7CU 1000", "6CU 1000", "5CU 1000", "4CU 1000", "3CU 1000", "2CU 1000"], texts);
     }
 
+    /// <summary>At KPDC a faint layer reported 32 NM away took 12,000 ft off a solid deck in one step.</summary>
+    [Fact]
+    public void AFaintLayerDoesNotCutADeckShort()
+    {
+        CloudLayer[] shown = [new(CloudType.ST, 8, 1176, TopM: 6476)];
+        CloudLayer[] target = [shown[0] with { TopM = 2787 }, new(CloudType.CU, 2, 2817, TopM: 6500)];
+        IReadOnlyList<CloudLayer> sky = shown;
+        var tops = new List<double>();
+        for (var i = 0; i < 6; i++)
+        {
+            sky = SkySteps.Next(sky, target);
+            tops.Add(Math.Round(sky[0].TopM!.Value));
+        }
+
+        Assert.Equal([5476, 4476, 3476, 2787, 2787, 2787], tops);
+        Assert.Equal(2, sky.Count);
+
+        // And where the air is moist all the way up, the faint one is part of the deck. This air is so above 1,200 m.
+        var moist = new AtmosphereProfile(Enumerable.Range(0, 20).Select(i => new AirLevel(i * 500, default(WindVector), 280 - (3 * i), 280 - (3 * i))).ToArray(), default, 101_325);
+        var layers = CloudTops.Add([new(CloudType.ST, 8, 1200), new(CloudType.CU, 1, 2800), new(CloudType.ST, 8, 4000)], moist, 200);
+        Assert.Equal([1200, 4000], layers.Select(l => l.BaseM));
+        Assert.Equal(3970, layers[0].TopM);
+    }
+
     [Fact]
     public void OneReportIsKeptAsItIs()
     {
@@ -174,6 +198,10 @@ public class SkyTests
         // Each layer has one before it that is much the same, or is one okta, new or about to go.
         Assert.All(to, c => Assert.True(c.Oktas == 1 || from.Any(f => IsNext(f, c)), what));
         Assert.All(from, c => Assert.True(c.Oktas == 1 || to.Any(t => IsNext(c, t)), what));
+
+        // No top drops far: a step, and what a new layer may cut off. Unless the layer is about to go, and one above may come down by a twentieth of its height.
+        var drop = 1000 + 630 + (from.Concat(to).Select(c => c.BaseM).DefaultIfEmpty().Max() * 0.05);
+        Assert.All(from, c => Assert.True(c.Oktas == 1 || to.Any(t => IsNext(c, t) && t.TopM >= c.TopM - drop), "top: " + what));
 
         static bool IsNext(CloudLayer a, CloudLayer b) => Math.Abs(a.Oktas - b.Oktas) <= 1 && Math.Abs(a.BaseM - b.BaseM) <= Math.Max(150, 0.05 * a.BaseM) + 0.001;
     }

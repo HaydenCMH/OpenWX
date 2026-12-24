@@ -54,6 +54,21 @@ public static class CloudTops
         }
 
         layers = [.. layers.Select(c => c with { TopM = TopM(c, profile, groundM) })];
+
+        // Thinner cloud reported inside a deck, by an airport where the deck is not, is part of it and must not end it.
+        for (var i = 0; i + 1 < layers.Count;)
+        {
+            var (deck, above) = (layers[i], layers[i + 1]);
+            if (deck.Type == CloudType.ST && above.Type != CloudType.CB && above.Oktas < deck.Oktas && above.BaseM < deck.TopM)
+            {
+                layers.RemoveAt(i + 1);
+            }
+            else
+            {
+                i++;
+            }
+        }
+
         var stormAt = layers.FindIndex(c => c.Type == CloudType.CB);
         var stormTopM = stormAt < 0 ? 0 : layers[stormAt].TopM!.Value;
         for (var i = 0; i < layers.Count - 1; i++)

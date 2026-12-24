@@ -146,7 +146,9 @@ public static class SkySteps
 
         for (var i = 0; i < target.Count; i++)
         {
-            if (!pairs.Contains(i) && layers.Count < VolumetricLayers.MostPlaces && layers.All(l => HasRoom(l.BaseM, target[i].BaseM)))
+            // A layer comes only once those below are nearly down to it, or it would cut them off at once.
+            if (!pairs.Contains(i) && layers.Count < VolumetricLayers.MostPlaces
+                && layers.All(l => HasRoom(l.BaseM, target[i].BaseM) && (l.BaseM > target[i].BaseM || (l.TopM ?? 0) <= target[i].BaseM + TopNearM)))
             {
                 layers.Add(target[i] with { Oktas = Math.Min(OktaStep, target[i].Oktas) });
             }
