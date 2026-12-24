@@ -66,3 +66,12 @@ The rest was seen on 2026-12-24 at KMIE, with the aircraft held still: tops and 
 - **Settings:** volumetric clouds on, Enhanced Atmospherics as usual.
 - **Command:** `wxctl run`, for a flight of an hour or more through changing weather, in some of it above FL200.
 - **Look for:** no crash, and no message that the cloud add-on does not answer. Do clouds jump when the sky changes, at most every 10 minutes? Do old clouds stay where the weather reports none? Is there a visible edge at about 10,000 ft above the ground under high cloud, where the haze ends? Is the sky ever grey?
+
+## M5-2: tray app and installer — not run yet
+
+Only tested with a stand-in for the sim and temporary folders. The packed file itself has never been started.
+
+- **Before:** no `wxctl run`, P3D closed. Run `out/installer/P3DLiveWeatherSetup.exe` and choose Install.
+- **Look for:** the app starts, its window says it waits for Prepar3D. With P3D and a flight loaded it turns green, shows the nearest report and says the cloud add-on works.
+- **Then:** stop and start the weather, switch the cloud setting and back, close the window and open it from the icon, start the app twice, close P3D and start it again, exit.
+- **Setup again:** with P3D running, "Update or repair" with the same version works. Uninstall with P3D open says to close it. After uninstalling, the app and the add-on folder are gone, and settings are still there.

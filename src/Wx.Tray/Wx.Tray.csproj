@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <AssemblyName>P3DLiveWeather</AssemblyName>
+    <Version>0.5.0</Version>
+    <!-- The assembly attribute in Directory.Build.props says the same. -->
+    <GenerateSupportedOSPlatformAttribute>false</GenerateSupportedOSPlatformAttribute>
+  </PropertyGroup>
+  <!-- build.ps1 -Installer sets this: one file that carries .NET and everything it installs. -->
+  <PropertyGroup Condition="'$(Installer)' == 'true'">
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>none</DebugType>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Installer)' == 'true'">
+    <EmbeddedResource Include="..\..\out\native\Release\WxBridge.dll" LogicalName="WxBridge.dll" />
+    <EmbeddedResource Include="..\..\out\native\Release\WxClouds.dll" LogicalName="WxClouds.dll" />
+    <EmbeddedResource Include="..\..\native\WxClouds\add-on.xml" LogicalName="add-on.xml" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Wx.Tests" />
+    <ProjectReference Include="..\Wx.App\Wx.App.csproj" />
+  </ItemGroup>
+</Project>

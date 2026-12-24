@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using Wx.App;
 using Wx.Cli;
 using Wx.Core;
 using Wx.Sim;
@@ -133,6 +134,12 @@ if (words is ["plan"] or ["run"])
 
             await live.PlanAsync(latitudeDeg, longitudeDeg, (Option("--alt") ?? 0) * Units.MetresPerFoot, (Option("--ground") ?? 0) * Units.MetresPerFoot);
             return 0;
+        }
+
+        using var only = OnlyOne.TryTake(LiveWeather.LockName);
+        if (only is null)
+        {
+            return Fail("Live weather is already on, in the tray app or another wxctl. Stop that first.", 1);
         }
 
         using var stop = Option("--minutes") is { } minutes ? new CancellationTokenSource(TimeSpan.FromMinutes(minutes)) : new CancellationTokenSource();

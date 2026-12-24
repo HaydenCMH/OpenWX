@@ -6,30 +6,17 @@ using Wx.Sources;
 namespace Wx.Cli;
 
 /// <summary>The commands that use today's weather and the engine: plan and run.</summary>
-internal sealed class LiveCommands : IDisposable
+internal sealed class LiveCommands(SourceOptions sources, EngineOptions options, TextWriter output) : IDisposable
 {
-    private readonly HttpClient http = RetryingHttp.CreateClient();
-    private readonly WeatherLoader loader;
-    private readonly StationSource stations;
-    private readonly EngineOptions options;
-    private readonly TextWriter output;
+    private readonly LiveWeather weather = new(sources, options);
 
-    public LiveCommands(SourceOptions sources, EngineOptions options, TextWriter output)
-    {
-        var retrying = new RetryingHttp(http, TimeProvider.System, Random.Shared);
-        var downloader = new CachedDownloader(retrying, sources.CacheDirectory, TimeProvider.System);
-        loader = new WeatherLoader(new MetarSource(downloader, sources), new GfsSource(retrying, sources, TimeProvider.System));
-        stations = new StationSource(downloader, sources);
-        (this.options, this.output) = (options, output);
-    }
-
-    public void Dispose() => http.Dispose();
+    public void Dispose() => weather.Dispose();
 
     /// <summary>Prints every string that would be sent at the start of a flight here.</summary>
     public async Task PlanAsync(double latitudeDeg, double longitudeDeg, double altitudeM, double groundM)
     {
-        var engine = await CreateEngineAsync();
-        var data = await loader.LoadAsync(CancellationToken.None);
+        var engine = await weather.CreateEngineAsync();
+        var data = await weather.LoadAsync(CancellationToken.None);
         engine.Update(data.Reports, data.Model);
         var now = DateTimeOffset.UtcNow;
         var point = GeoPoint.FromDegrees(latitudeDeg, longitudeDeg);
@@ -57,11 +44,12 @@ internal sealed class LiveCommands : IDisposable
     /// <summary>Keeps the sim's weather live until cancelled, and prints a line a minute.</summary>
     public async Task RunAsync(Func<Task<ISimLink>> connect, CancellationToken cancellation)
     {
-        var (engine, ticks) = (await CreateEngineAsync(), 0);
-        await using var host = new WeatherHost(ConnectAsync, engine, loader.LoadAsync, TimeProvider.System, Log);
+        var ticks = 0;
         output.WriteLine($"Showing live weather as {options.Depiction}. Press Ctrl+C to stop.");
-        await host.RunAsync(
-            () =>
+        await weather.RunAsync(
+            connect,
+            Log,
+            (host, engine) =>
             {
                 if (host.Aircraft is { } aircraft && engine.Air is { } air && ticks++ % 60 == 10)
                 {
@@ -74,17 +62,9 @@ internal sealed class LiveCommands : IDisposable
             },
             cancellation);
         output.WriteLine("Stopped. The sim keeps the last weather.");
-
-        // Tops are only estimated for the one sky of volumetric clouds.
-        async Task<ISimLink> ConnectAsync() => options.Depiction == Depiction.SingleField
-            ? new CloudTopLink(await connect(), new SharedMemoryAddOn(), TimeProvider.System)
-            : await connect();
     }
 
     private void Log(string text) => output.WriteLine($"{DateTime.UtcNow:HH:mm:ss}Z {text}");
 
     private static string Wind(WindVector wind) => $"{Units.RadiansToDegrees(wind.FromRad):F0}/{wind.SpeedMps / Units.MpsPerKnot:F0}";
-
-    private async Task<WeatherEngine> CreateEngineAsync() =>
-        new(options, options.Depiction == Depiction.SingleField ? new SingleField(options) : new StationGrid(options, (await stations.GetAsync()).Value));
 }

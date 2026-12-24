@@ -1,5 +1,6 @@
 # Builds the native bridge and the cloud add-on (when the P3D SDK is present) and the .NET solution.
-param([ValidateSet('Debug', 'Release')][string]$Configuration = 'Release')
+# -Installer also makes out\installer\P3DLiveWeatherSetup.exe, the one file that users need.
+param([ValidateSet('Debug', 'Release')][string]$Configuration = 'Release', [switch]$Installer)
 $ErrorActionPreference = 'Stop'
 
 $sdk = if ($env:P3D_SDK) { $env:P3D_SDK } else { 'D:\P3D\P3D-SDK' }
@@ -21,3 +22,15 @@ if (-not (Test-Path "$sdk\inc\SimConnect\SimConnect.h")) {
 
 dotnet build "$PSScriptRoot\P3DLiveWeather.slnx" --nologo -c $Configuration
 if ($LASTEXITCODE) { throw 'Solution build failed.' }
+
+if ($Installer) {
+    if ($Configuration -ne 'Release') { throw 'The installer is only made from a release build.' }
+    foreach ($name in 'WxBridge.dll', 'WxClouds.dll') {
+        if (-not (Test-Path "$PSScriptRoot\out\native\Release\$name")) { throw "The installer needs $name, which needs the Prepar3D SDK." }
+    }
+    $target = "$PSScriptRoot\out\installer"
+    dotnet publish "$PSScriptRoot\src\Wx.Tray\Wx.Tray.csproj" --nologo -c Release -p:Installer=true -o "$target\files"
+    if ($LASTEXITCODE) { throw 'Installer build failed.' }
+    Copy-Item "$target\files\P3DLiveWeather.exe" "$target\P3DLiveWeatherSetup.exe" -Force
+    Write-Output "Made $target\P3DLiveWeatherSetup.exe"
+}

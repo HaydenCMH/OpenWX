@@ -17,7 +17,7 @@ A live weather engine for Prepar3D v5 (64-bit, Windows). It downloads real obser
 - Engine, CLI and tests: C# on .NET 10, x64, nullable enabled, warnings as errors, xUnit.
 - Sim link: a small C++ DLL, `WxBridge`, that links the SDK's static `SimConnect.lib` and exposes a plain C ABI for P/Invoke. Reason: the SDK's managed wrapper targets .NET Framework. Keep all logic out of the DLL. Build it x64 with toolset v142 or later. Release uses `/MD` with `SimConnect.lib`; Debug uses `/MDd` with `SimConnectDebug.lib`.
 - Cloud add-on: `WxClouds`, a small C++ DLL built against the SDK's PDK headers, which P3D loads itself. See "The add-on" below.
-- UI (M5, not built yet): tray icon plus a small status window.
+- UI: `Wx.Tray`, a tray icon plus a small status window, in Windows Forms. The same single file is the installer: it is setup when `WxBridge.dll` is not beside it, and the app when it is.
 - Add a NuGet package only if it replaces 200+ lines of our code and is MIT, BSD or Apache licensed.
 
 ## Layout
@@ -26,7 +26,8 @@ A live weather engine for Prepar3D v5 (64-bit, Windows). It downloads real obser
 src/Wx.Core/     Pure logic: parsing, GRIB2, fusion, smoothing, encoding. No I/O, no clock, no SimConnect.
 src/Wx.Sources/  HTTP downloads, disk cache, retry
 src/Wx.Sim/      ISimLink, P/Invoke wrapper, FakeSimLink
-src/Wx.App/      Host, engine, scheduler; tray UI later
+src/Wx.App/      Host, engine, scheduler, status, setup logic; no windows
+src/Wx.Tray/     Tray icon, status window, setup dialog
 src/Wx.Cli/      wxctl: fetch | plan | probe | replay | run
 native/WxBridge/ C++ shim
 native/WxClouds/ Add-on inside P3D that sets cloud layers and tops; no weather decisions in it
@@ -39,7 +40,7 @@ Data flow: sources -> `WeatherData` -> `WeatherField` (fusion) -> `IDepictionStr
 
 ## Commands
 
-- `./build.ps1` builds everything. If it cannot find the SDK it skips `WxBridge` and says so.
+- `./build.ps1` builds everything. If it cannot find the SDK it skips the C++ parts and says so. `-Installer` also makes `out/installer/P3DLiveWeatherSetup.exe`, which carries .NET, the app and the add-on.
 - `dotnet test --filter Category!=Live` is the default check: offline, under 60 seconds.
 - `dotnet test --filter Category=Live` hits real servers. Run it only after changing `Wx.Sources`.
 - `wxctl fetch KSEA EGLL` gets the world's METARs, prints the parse rate and shows the P3D strings for those airports, with GFS winds above them. No sim needed.
@@ -51,7 +52,7 @@ Data flow: sources -> `WeatherData` -> `WeatherField` (fusion) -> `IDepictionStr
 - `wxctl plan --lat 51.47 --lon -0.45 --alt 35000` prints the exact strings that would be injected, with no sim needed.
 - `wxctl replay` flies the recorded weather of both tracks through `FakeSimLink`, in both depictions, and fails if anything changes too fast. This is M3's exit check. The default tests run it too.
 - `wxctl replay --faults [--seed N]` flies 4 hours through the real host and downloads while the network, data, disk, clock and sim fail. This is M4's exit check, about 5 seconds. The default tests run it too, except for its memory check.
-- `wxctl run` keeps the sim's weather live until Ctrl+C, and prints a line a minute comparing the aircraft's weather with what was sent. `--depiction SingleField|StationGrid` overrides config.json.
+- `wxctl run` keeps the sim's weather live until Ctrl+C, and prints a line a minute comparing the aircraft's weather with what was sent. `--depiction SingleField|StationGrid` overrides config.json. Only one program at a time may send live weather, so it refuses while the tray app does, and the other way round.
 
 Create these in M0 and keep this list correct when they change.
 
@@ -175,7 +176,7 @@ Finish one before starting the next. Each ends with its exit check passing, a me
 - **M0 Spike, M1 Surface, M2 Aloft, M3 Smooth, M4 Robust:** done, merged and tagged `m0` to `m4`. Checks that still need the user in flight are in `docs/sim-checks.md`.
 - **M5 Product.** In this order:
   1. Cloud layers and tops with volumetric clouds. Built on `m5-cloud-tops`; merges once a long flight goes well.
-  2. Tray UI, settings, and an installer that includes the add-on.
+  2. Tray UI, settings, and an installer that includes the add-on. Built on `m5-tray`; its check with P3D is M5-2 in `docs/sim-checks.md`.
   3. Icing and turbulence, with SIGMETs.
   4. Historical weather.
 

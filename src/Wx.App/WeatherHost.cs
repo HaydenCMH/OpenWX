@@ -35,6 +35,15 @@ public sealed class WeatherHost(Func<Task<ISimLink>> connect, WeatherEngine engi
 
     public bool IsConnected => link is not null;
 
+    /// <summary>The weather in use. Null until the first download.</summary>
+    public WeatherData? Data { get; private set; }
+
+    /// <summary>What is wrong with the newest data, or nothing.</summary>
+    public string Problem { get; private set; } = "";
+
+    /// <summary>Whether our add-on in P3D answers. Null while that is not known.</summary>
+    public bool? AddOnWorks { get; private set; }
+
     /// <summary>True while data is on its way.</summary>
     public bool IsLoading => loading is { IsCompleted: false };
 
@@ -159,7 +168,7 @@ public sealed class WeatherHost(Func<Task<ISimLink>> connect, WeatherEngine engi
     {
         log("The sim has closed.");
         await link!.DisposeAsync().ConfigureAwait(false);
-        (link, Aircraft, connectAt) = (null, null, After(ConnectInterval));
+        (link, Aircraft, AddOnWorks, connectAt) = (null, null, null, After(ConnectInterval));
     }
 
     private void Handle(SimMessage message)
@@ -171,6 +180,7 @@ public sealed class WeatherHost(Func<Task<ISimLink>> connect, WeatherEngine engi
                 (Aircraft, seenAt) = (state, clock.GetTimestamp());
                 break;
             case CloudTopsChanged tops:
+                AddOnWorks = tops.AreOurs;
                 log(tops.AreOurs ? "Setting the height of cloud tops." : "Our cloud add-on in P3D does not answer, so P3D decides how high clouds reach.");
                 break;
             case FlightLoaded:
@@ -194,6 +204,7 @@ public sealed class WeatherHost(Func<Task<ISimLink>> connect, WeatherEngine engi
         {
             var data = await loading.ConfigureAwait(false);
             engine.Update(data.Reports, data.Model);
+            Data = data;
             problem = string.Join("; ", data.Problems);
             summary = string.Join("; ", data.Problems.Select(p => p.Split(": ")[0]));
         }
@@ -208,6 +219,7 @@ public sealed class WeatherHost(Func<Task<ISimLink>> connect, WeatherEngine engi
         }
 
         loading = null;
+        Problem = problem;
         loadAt = After(problem.Length == 0 ? LoadInterval : RetryInterval);
         // The reason often differs from one try to the next, which is not worth a line each.
         if (summary != lastProblem)
