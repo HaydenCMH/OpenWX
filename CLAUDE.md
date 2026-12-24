@@ -7,7 +7,7 @@ A live weather engine for Prepar3D v5 (64-bit, Windows). It downloads real obser
 ## Hard constraints
 
 - No paid API, API key, account or trial, for users or developers. If a source starts requiring one, drop it.
-- Target P3D v5 only. The MSFS SimConnect docs and samples do not apply: MSFS dropped the weather-injection calls. The installed SDK headers are the authority on signatures. The SDK ships no docs on the weather string, so use the ESP rules below.
+- Target P3D v5 only. The MSFS SimConnect docs and samples do not apply: MSFS dropped the weather-injection calls. The installed SDK headers are the authority on signatures. The SDK ships no docs on the weather string, so use the rules below.
 - Never commit or redistribute Lockheed Martin SDK files. The SDK is installed at `D:\P3D\P3D-SDK`. The build reads `P3D_SDK` and falls back to that path; nothing else hard-codes it. Treat that folder as read-only.
 - Never modify P3D's own install files. Our footprint is our folder, `%LOCALAPPDATA%\P3DLiveWeather`, and one `add-on.xml` package.
 - Do not decompile or copy from Active Sky, REX, FSUIPC or other weather engines. Public docs and observed behaviour are fine.
@@ -16,7 +16,8 @@ A live weather engine for Prepar3D v5 (64-bit, Windows). It downloads real obser
 
 - Engine, CLI and tests: C# on .NET 10, x64, nullable enabled, warnings as errors, xUnit.
 - Sim link: a small C++ DLL, `WxBridge`, that links the SDK's static `SimConnect.lib` and exposes a plain C ABI for P/Invoke. Reason: the SDK's managed wrapper targets .NET Framework. Keep all logic out of the DLL. Build it x64 with toolset v142 or later. Release uses `/MD` with `SimConnect.lib`; Debug uses `/MDd` with `SimConnectDebug.lib`.
-- UI: tray icon plus a small status window. Nothing else until M5.
+- Cloud add-on: `WxClouds`, a small C++ DLL built against the SDK's PDK headers, which P3D loads itself. See "The add-on" below.
+- UI (M5, not built yet): tray icon plus a small status window.
 - Add a NuGet package only if it replaces 200+ lines of our code and is MIT, BSD or Apache licensed.
 
 ## Layout
@@ -25,16 +26,16 @@ A live weather engine for Prepar3D v5 (64-bit, Windows). It downloads real obser
 src/Wx.Core/     Pure logic: parsing, GRIB2, fusion, smoothing, encoding. No I/O, no clock, no SimConnect.
 src/Wx.Sources/  HTTP downloads, disk cache, retry
 src/Wx.Sim/      ISimLink, P/Invoke wrapper, FakeSimLink
-src/Wx.App/      Host, scheduler, tray UI
-src/Wx.Cli/      wxctl: fetch | plan | probe | replay
+src/Wx.App/      Host, engine, scheduler; tray UI later
+src/Wx.Cli/      wxctl: fetch | plan | probe | replay | run
 native/WxBridge/ C++ shim
-native/WxClouds/ Add-on inside P3D that sets cloud tops; no weather decisions in it
+native/WxClouds/ Add-on inside P3D that sets cloud layers and tops; no weather decisions in it
 tests/           Unit tests; tests/fixtures/ holds real captured data
 docs/sim-findings.md  What P3D was observed to do (the record of truth on sim behaviour)
 docs/sim-checks.md    Visual checks that need a human at the sim
 ```
 
-Data flow: sources -> `WeatherSnapshot` -> fusion -> `StationPlan` (list of stations with full profiles) -> smoothing -> encoder -> `ISimLink`.
+Data flow: sources -> `WeatherData` -> `WeatherField` (fusion) -> `IDepictionStrategy` -> `StationPlan` -> `WeatherEngine` (smoothing, what to send) -> encoder -> `ISimLink`. `WeatherHost` runs the engine once a second and handles reconnects and downloads.
 
 ## Commands
 
@@ -75,26 +76,44 @@ Check URLs and formats against a live response before coding to them, and keep b
 - GRIB2: decode grid template 3.0 and data templates 5.0, 5.2 and 5.3 ourselves; fail clearly on others. Test against values extracted with wgrib2 or ecCodes and stored as fixtures. Mind the north-to-south row order, 0-360 longitudes and sign-magnitude integers.
 - GFS records: `UGRD VGRD TMP HGT RH TCDC` on pressure levels 1000-100 hPa, plus `PRMSL`, surface `CAPE`, 2 m `TMP` and `DPT`, 10 m wind. Use `HGT` for level altitude, never a standard-atmosphere guess. Interpolate in time between two forecast hours.
 
-## SimConnect weather: what we know
+## Weather in P3D: what we know
 
-Call signatures are confirmed in the installed SDK. String rules come from the older ESP docs and v5 may differ, so `docs/sim-findings.md` wins over this section.
+This is a summary for P3D 5.4.9. `docs/sim-findings.md` holds the evidence and wins over it. Read the matching section there before changing how weather is sent.
 
-- For per-station weather, call `WeatherSetModeCustom`, then `WeatherCreateStation`, then `WeatherSetObservation`. `WeatherSetModeGlobal` with station `GLOB` gives one weather state everywhere.
-- The `Seconds` argument of `WeatherSetObservation` merges clouds only, and only in custom mode. It does not smooth wind, pressure or visibility; our smoothing must.
-- `CreateStation` on an existing station raises an "unable to create" exception. That is harmless: carry on and set the observation.
-- Exceptions arrive asynchronously. Record the packet ID after each send so an invalid-METAR exception can be logged with its string.
-- P3D models weather only within about 128 km (69 NM) of the aircraft, per `IWeatherSystem.h`. Stations beyond that matter only as we approach them.
-- Do not call `WeatherSetModeServer`; its mode is marked deprecated in the header. Watch for weather-mode events, so we notice when the user or another add-on changes mode, then pause and tell the user.
+**Sending**
+
+- `WeatherSetModeGlobal` with station `GLOB` gives one weather everywhere. `WeatherSetModeCustom` gives each station its own.
+- **An invalid string is not rejected.** It silently resets the station. The encoder is the only safeguard. `WEATHER_INVALID_METAR` means the station does not exist.
+- Wind, temperature, pressure and visibility step at once, whatever the `Seconds` argument. All smoothing is ours. `Seconds` merges clouds only, and only legacy ones in custom mode.
+- In custom mode an unmerged update freezes the sim for about 0.5 s, creating a station the same, removing one 1.3 s. So always merge, create few, never remove one in flight. In global mode an update costs next to nothing.
+- P3D blends only the three nearest stations in the same map tile (7.5 degrees of longitude by 5.625 of latitude), by inverse square of distance. Its own airports count even if nobody set them. `SimAirspace` models this for tests.
+- Exceptions arrive later. Match them to the command by packet ID.
+- Do not call `WeatherSetModeServer`; it is deprecated. If something else changes the weather mode, leave the weather alone and tell the user until the next flight is loaded.
 - One thread owns the SimConnect handle and pumps dispatch. Everyone else posts to its queue.
-- Strings have a 2000-character limit. Trim the least important layers to fit; never cut the string itself.
+- Read-back shows what P3D stored, not what it draws. Clouds and rain need a picture.
+
+**Volumetric clouds**
+
+- **Each layer is drawn one change behind.** Send a near copy with every layer moved 100 ft, then the real sky.
+- **P3D remembers each layer by its place in the list**, even through a clear sky. Fill the unused places with faint cloud far above (`VolumetricLayers`), or old clouds come back.
+- Layers may not be identical, and we never let them overlap.
+- Rain falls only if the lowest layer carries it, so all layers up to the one that rains get it.
+- Heaped cloud is never drawn thinner than about 6,500 ft, and tops come out higher than asked.
+- Haze fills the air up to the lowest cloud in the string, unless we send a depth.
+- A string alone cannot set tops. P3D then uses a fixed thickness per cloud type.
+
+**The add-on (`native/WxClouds`)**
+
+- It runs inside P3D, so a fault of ours can crash the sim. Keep it small: check every value, decide nothing, and stop for good after a fault.
+- It takes a string and the cloud layers through shared memory and applies both in one frame. `CloudLink.h` and `SharedMemoryAddOn.cs` must agree. When the layout changes, raise the number in the shared memory's name in both.
+- The user approved it for cloud layers and tops. Ask before using the PDK for anything else.
+- P3D locks the DLL while it runs. To update it, ask the user to close P3D, then copy `WxClouds.dll` and `add-on.xml` to `Documents\Prepar3D v5 Add-ons\P3D Live Weather`.
+- `CloudTopLink` sends plain strings through SimConnect while the add-on is missing, silent or refuses. The string carries only the ceiling, as the lowest layer.
 
 SDK files worth opening (under the SDK root):
 
 - `inc/SimConnect/SimConnect.h`: search for `SimConnect_Weather`, and `SIMCONNECT_EXCEPTION_WEATHER` for error codes.
-- `SimConnect Samples/WeatherStation/WeatherStation.cpp`: smallest working connect, dispatch and weather-read loop.
-- `inc/PDK/IWeatherSystem.h` and `WeatherSystemTypes.h`: the in-process alternative, below.
-
-The PDK's `IWeatherSystemV500` can edit a station's cloud, wind, temperature and visibility layers directly, and offers `ReloadWeather` and `GetEnhancedAtmospherics`. It runs inside the sim, so a fault of ours crashes P3D. Use it only if M0 shows SimConnect cannot do something essential, and ask first.
+- `inc/PDK/IWeatherSystem.h` and `WeatherSystemTypes.h`: what the add-on uses.
 
 ### String format (not a standard METAR)
 
@@ -105,47 +124,47 @@ Sections are space-separated and must stay in this order:
 1. Station: 3-4 characters. `&A` elevation appears on read; it must not be present on write. Omit the word `METAR`.
 2. Time: `DDHHMMZ`, ignored on write.
 3. Surface wind: `DDDSSSKT` or `DDDSSSGXXKT`, plus `&D` depth in metres, turbulence (`N L M H S`) and shear (`G M S I`). Then optional `XXXVYYY`.
-4. Visibility: `NNKM`, `NNNNNDV` (metres) or statute miles, plus `&B` base and `&D` depth in metres. Repeatable for layers.
-5. Conditions: like a METAR, except patches is `DC` (not `BC`) and ice pellets is `PE` (not `PL`). P3D ignores this section and works it out from the clouds, so do not send it.
-6. Cloud: `CCCNNN` or `NTTNNN` (N oktas, type TT, base in 100s of feet), plus `&TT000FTPQBBBI`: type, `000`, top shape (`F R A`), turbulence (`N L M H S`), precipitation rate (`V L M H D`), precipitation type (`N R F H S`), precipitation base, icing (`N T L M S`). Only `CI ST CU CB` are native types.
-7. Temperature: `TT/DD`, plus `&A` altitude in metres. The docs say negatives take a minus sign; one public FSX project uses `M`. Settle this in M0.
+4. Visibility: `NNKM`, `NNNNNDV` (metres) or statute miles, plus `&B` base and `&D` depth in metres. Repeatable for layers. The base of the first is ignored: it starts 1,500 m below the station, and the depth counts from there. Send `KM` from 10 km up, as `10000NDV` means unlimited.
+5. Conditions: like a METAR, except patches is `DC` (not `BC`) and ice pellets is `PE` (not `PL`). P3D ignores this section and works it out from the clouds and temperature, so do not send it.
+6. Cloud: `CCCNNN` or `NTTNNN` (N oktas, type TT, base in 100s of feet), plus `&TT000FTPQBBBI`: type, `000` (deviation, not the top), top shape (`F R A`), turbulence (`N L M H S`), precipitation rate (`V L M H D`), precipitation type (`N R F H S`; send only `N R S`), precipitation base, icing (`N T L M S`). Only `CI ST CU CB` are native types. Thunder comes from a `CB`.
+7. Temperature: `TT/DD`, plus `&A` altitude in metres above the station. Negatives take a minus sign, never `M`.
 8. Pressure: `A2992` or `Q1013`. Prefer `A`, which is finer.
-9. Winds aloft: `@@@ alt temp dir speed | ...` with altitude in 100s of feet, Celsius, degrees, knots. The altitude is the top of the layer. The alternative `&A` groups after surface wind carry turbulence. Use one form, never both.
+9. Winds aloft: we use the `&A` groups after the surface wind, in metres above the station, with matching `&A` temperatures. The other form, `@@@ alt temp dir speed | ...`, makes P3D invent turbulence. Never send both.
+
+At most 19 wind and 19 temperature layers above the surface, and 2000 characters. One temperature layer more and the surface temperature is garbage. Drop whole layers to fit; never cut the string itself.
 
 All encoding lives in one class, `ObservationEncoder`, with a matching decoder so tests can round-trip.
 
-### Enhanced Atmospherics and volumetric clouds
+### Two ways to show the weather
 
-P3D v5 appears to handle several weather stations poorly with volumetric clouds on. So the design has two depiction strategies behind `IDepictionStrategy`:
+SimConnect does not report which clouds are on, so the user sets `Depiction` in config.json. Both share the wind, temperature and pressure logic.
 
-- `StationGrid`: many stations. For legacy clouds, with or without Enhanced Atmospherics.
-- `SingleField`: one weather state for the aircraft's surroundings, updated rarely and only when the change is worth a cloud redraw. For volumetric clouds.
-
-SimConnect has no call that reports which mode is on, so make it a user setting. M0 confirms or rejects the split. Wind, temperature and pressure logic is shared by both.
+- `SingleField` (the default): one weather state that follows the aircraft, in global mode. For volumetric clouds, which show one sky everywhere. All reported layers, with tops, through the add-on. The sky changes at most every 10 minutes, and only if a pilot would notice.
+- `StationGrid`: many stations in custom mode. For legacy clouds, with or without Enhanced Atmospherics. No tops yet.
 
 ## Engine rules
 
 - Internal units are SI: metres, m/s, kelvin, pascals, radians, UTC. Convert only when parsing and encoding, and put the unit in the name (`altitudeM`, `windMps`).
 - Interpolate wind as U/V components, never as direction and speed. All winds are true, not magnetic.
 - Surface weather comes from the nearest METARs, winds aloft from GFS, with a blend between about 1,000 and 3,000 ft above ground. Every station takes its upper winds from the same GFS field, so flying between stations shows no step.
-- Where METARs are sparse, such as oceans, add synthetic stations from GFS. IDs are `Q` plus three letters, since no ICAO region uses `Q`. Remove them when out of range.
-- Cloud tops are on by default with volumetric clouds, set by `WxClouds` through the PDK, which the user approved (2026-12-23). `CloudTopLink` falls back to plain SimConnect strings while the add-on is missing, silent or refuses. With the add-on every reported layer is sent; the string carries only the ceiling.
-- A METAR does not report cloud tops, icing or turbulence. Derive them from GFS humidity, temperature, CAPE and wind shear, and mark them as derived in `wxctl plan`.
+- Where METARs are sparse, such as oceans, add synthetic stations from GFS. IDs are `Q` plus three letters, since no ICAO region uses `Q`. Never remove them in flight.
+- A METAR does not report cloud tops, icing or turbulence. Tops come from GFS humidity, and for storms from how high surface air would rise (`CloudTops`). Icing and turbulence are not derived yet. Mark what is derived in `wxctl plan`.
 - Missing is not zero. Unreported values stay null until fusion fills them.
 - Same snapshot, position, time and seed must give the same plan. Pass in clock and random source.
 
-Starting values, all in config: 120 NM station radius, 60 stations at most, position check every 5 s, plan refresh every 5 min or 40 NM. At the aircraft, no change faster than 1 kt/s of vector wind, 0.1 hPa/s or 0.2 C/s. Send at most 10 SimConnect weather calls a second, nearest station first, and only for stations that changed.
+Starting values, all in config: 120 NM station radius, 60 stations at most, position check every 5 s, plan refresh every 5 min or 10 NM. At the aircraft, no change faster than 1 kt/s of vector wind, 0.1 hPa/s or 0.2 C/s. Send at most 10 SimConnect weather calls a second, nearest station first, and only for stations that changed.
 
 ## Verifying work
 
-You cannot see the sim, so report results at the level you actually reached:
+Report results at the level you actually reached:
 
 1. Unit tests, including round-trips and fixtures from real data.
 2. `wxctl replay` flies a recorded track through `FakeSimLink` and fails on any breach of the rate limits above. Run it after any change to fusion, smoothing or scheduling.
 3. `wxctl probe` compares injected and read-back strings, plus `AMBIENT WIND VELOCITY`, `AMBIENT WIND DIRECTION`, `AMBIENT TEMPERATURE` and `SEA LEVEL PRESSURE` at the aircraft.
-4. Appearance needs the user. Add a check to `docs/sim-checks.md` with location, time, settings and what to look for, and say it is waiting on them.
+4. Pictures. You can photograph the P3D window and hold the aircraft at any height with the user's harness (path in `CLAUDE.local.md`). Read its `README.md` first and follow it: the user starts P3D and says when it is ready, and nothing in that repo changes without asking. Keep scripts and pictures in `out/`, check that `wxctl run` is stopped if the test sends its own weather, and park the aircraft again afterwards.
+5. The user in flight. Flicker, smoothness, long flights and anything stills cannot show. Add a check to `docs/sim-checks.md` with location, time, settings and what to look for, and say it is waiting on them.
 
-Never describe sim behaviour as working from levels 1 or 2 alone. Fixtures are captured from real responses, not invented. For every unit conversion or packed-field calculation, write a test with an independently sourced expected value.
+Never describe sim behaviour as working from levels 1 or 2 alone. When a sim test says something is impossible, look for what the test itself left out: every layer was drawn all along, but our test moved only one. Fixtures are captured from real responses, not invented. For every unit conversion or packed-field calculation, write a test with an independently sourced expected value.
 
 When P3D does something the docs do not say, add a line to `docs/sim-findings.md` with the P3D build, the exact string and the result.
 
@@ -153,19 +172,16 @@ When P3D does something the docs do not say, add a line to `docs/sim-findings.md
 
 Finish one before starting the next. Each ends with its exit check passing, a merge to `main` and a tag.
 
-- **M0 Spike.** Solution, build script, `WxBridge`, `wxctl probe`. Exit: `sim-findings.md` answers, on the user's v5 build: does a station set and read back; minus or `M`; which winds-aloft form survives; do `Q***` stations work; how do clouds behave with several stations under legacy and volumetric clouds; does an update cause a visible redraw or stutter.
-- **M1 Surface.** METAR download, parser, encoder. Exit: 99% of a full captured METAR file parses, failures are logged, and `probe` matches at five airports.
-- **M2 Aloft.** GFS download, GRIB2 decoder, wind and temperature profiles. Exit: decoded values match the reference fixtures; FL350 wind in the sim is within 5 kt and 10 degrees of the model.
-- **M3 Smooth.** Scheduler, rate limits, station lifecycle, both depiction strategies. Exit: `replay` passes on a short-haul and an oceanic track.
-- **M4 Robust.** Sim restart, network loss, pause, slew, time acceleration, clean exit. Exit: a 4-hour replay with injected faults ends with no unhandled errors and flat memory.
-- **M5 Product.** Tray UI, settings, installer, `add-on.xml`, SIGMET turbulence, historical weather.
-
-M0 needs the user's PC. If the sim is unavailable, build M1 and M2 up to their sim checks, and list what is still unproven.
+- **M0 Spike, M1 Surface, M2 Aloft, M3 Smooth, M4 Robust:** done, merged and tagged `m0` to `m4`. Checks that still need the user in flight are in `docs/sim-checks.md`.
+- **M5 Product.** In this order:
+  1. Cloud layers and tops with volumetric clouds. Built on `m5-cloud-tops`; merges once a long flight goes well.
+  2. Tray UI, settings, and an installer that includes the add-on.
+  3. Icing and turbulence, with SIGMETs.
+  4. Historical weather.
 
 ## Git (local only)
 
 - History lives in a local repo. Never add a remote, push, or create a hosted repo unless the user asks.
-- If there is no repo yet, run `git init -b main`, write `.gitignore` and `.gitattributes`, and commit them with this file before any code.
 - Ignore `bin/`, `obj/`, `out/`, `.vs/`, logs, the download cache, local config, and any SDK file (`SimConnect*.h`, `SimConnect*.lib`, `LockheedMartin.*.dll`). In `.gitattributes`, use `* text=auto` and mark `tests/fixtures/**` as `-text`, so line-ending changes cannot corrupt captured data.
 - `main` always builds and passes the default tests. Do each milestone on a branch such as `m1-surface`. When its exit check passes, merge with `--no-ff` and add an annotated tag such as `m1`.
 - Commit without asking, once per working change, with code, tests and doc updates together. Run the default tests first. Stage files by name and check `git status`, so stray files stay out.
