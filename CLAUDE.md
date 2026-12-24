@@ -194,6 +194,7 @@ Finish one before starting the next. Each ends with its exit check passing, a me
 
 - Say in a sentence or two what you plan to do, then do it. Give a short update when you start a major part or change the plan.
 - Decisions above are settled. Reopen one only when evidence contradicts it, and show the evidence.
+- If you think the add-on, or any other method, would handle something better than the current one, tell the user. Present the options with their gains, costs and risks, say which you recommend, and let the user choose before you switch. This applies to settled decisions too.
 - Make ordinary choices yourself (names, structure, tuning values) and mention the notable ones at the end.
 - Ask first before: adding a data source or a dependency outside the rule above, writing anywhere outside the repo and our own folders, or cutting a milestone's exit check.
 - Build what the current milestone needs. No speculative abstractions or options.
