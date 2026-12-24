@@ -101,10 +101,10 @@ public sealed class SingleField(EngineOptions options) : IDepictionStrategy
         var target = request.Field.ColumnAt(request.Position, request.GroundAltitudeM, 0);
         target = target with
         {
-            Clouds = request.Field.WithTops(
+            Clouds = VolumetricLayers.WithLight(request.Field.WithTops(
                 request.Position,
                 request.GroundAltitudeM,
-                VolumetricLayers.WithGaps(request.Field.SkyFor(request.Position, request.GroundAltitudeM, request.AltitudeM - request.GroundAltitudeM))),
+                VolumetricLayers.WithGaps(request.Field.SkyFor(request.Position, request.GroundAltitudeM, request.AltitudeM - request.GroundAltitudeM)))),
             HazeTopM = Math.Ceiling((request.GroundAltitudeM + HazeAboveGroundM) / HazeStepM) * HazeStepM,
         };
         if (shown is null || request.Starting)

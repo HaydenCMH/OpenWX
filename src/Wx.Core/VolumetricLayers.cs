@@ -25,6 +25,16 @@ public static class VolumetricLayers
     private const double LowestDrawnDepthM = 1400;
     private const double TowerDepthM = 2500;
 
+    // Flat cloud is drawn at least this deep. It turns blue when much deeper, unless the upper part is thin.
+    private const double DrawnDepthM = 6600 * Units.MetresPerFoot;
+    private const double DeepDeckM = 9000 * Units.MetresPerFoot;
+    private const double LowDeckDepthM = 4900 * Units.MetresPerFoot;
+    private const double ThinDeckDepthM = 2000 * Units.MetresPerFoot;
+    private const double DeckStepM = 5500 * Units.MetresPerFoot;
+    private const int TopDeckOktas = 3;
+    private const int MiddleDeckOktas = 2;
+    private const int MostMiddleDecks = 2;
+
     // Layers may not overlap.
     private const double RoomM = 90;
     private const double GapM = 30;
@@ -40,6 +50,35 @@ public static class VolumetricLayers
     /// </summary>
     public static IReadOnlyList<CloudLayer> WithGaps(IReadOnlyList<CloudLayer> clouds) =>
         [.. clouds.Select(c => c is { Type: CloudType.ST, Oktas: < Overcast } ? c with { Type = CloudType.CU, Oktas = Math.Min(c.Oktas, c.Oktas == Overcast - 1 ? 6 : 5) } : c)];
+
+    /// <summary>
+    /// Deep overcast as a solid deck with thin ones above. P3D draws a single deep deck as blue as a clear sky, from
+    /// below and inside. Thin flat cloud still looks solid from above, and lets the light through. The highest is drawn
+    /// up to the real top, though it is asked for lower. See "The thicker an overcast" in docs/sim-findings.md.
+    /// </summary>
+    public static IReadOnlyList<CloudLayer> WithLight(IReadOnlyList<CloudLayer> clouds)
+    {
+        var layers = new List<CloudLayer>();
+        foreach (var cloud in clouds)
+        {
+            if (cloud.Type != CloudType.ST || cloud.TopM is not { } topM || topM - cloud.BaseM <= DeepDeckM)
+            {
+                layers.Add(cloud);
+                continue;
+            }
+
+            var riseM = topM - DrawnDepthM - cloud.BaseM;
+            var steps = Math.Min((int)Math.Ceiling(riseM / DeckStepM), MostMiddleDecks + 1);
+            layers.Add(cloud with { TopM = cloud.BaseM + Math.Min(LowDeckDepthM, (riseM / steps) - GapM) });
+            for (var i = 1; i <= steps; i++)
+            {
+                var baseM = cloud.BaseM + (riseM * i / steps);
+                layers.Add(cloud with { Oktas = i == steps ? TopDeckOktas : MiddleDeckOktas, BaseM = baseM, TopM = baseM + ThinDeckDepthM });
+            }
+        }
+
+        return layers;
+    }
 
     /// <summary>
     /// The same heaps with their tops drawn as low as P3D can. It draws their bottom in the middle of the step the base

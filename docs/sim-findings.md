@@ -261,6 +261,31 @@ Seen in window captures (about 20:30-20:45Z), nine stations 10 NM apart, aircraf
   - **A gap helps.** `8ST` 3,859-8,859 ft plus `8ST` 19,200-21,248 looks like the 5,000 ft one from below (141,165,191), with clear air between the decks at 14,500 ft. Three decks of 3,000, 1,500 and 1,548 ft were bluer (100,136,177).
   - At 24,500 ft both skies with a top deck asked to end at 21,248 ft were still solid white cloud, so that top was drawn over 3,000 ft too high.
   - One daylight, one place. Other sun heights are not tested.
+- **Flat cloud is drawn at least about 6,600 ft deep, like heaps.** Same place, 19:00-19:12Z, thin `8ST` decks, held at heights around the top:
+
+  | Asked, ft | Still in cloud at | Clear at |
+  |---|---|---|
+  | 2,150-4,150 | 8,300 | 9,300 |
+  | 3,900-5,900 | 10,300 (humps above) | 11,000 |
+  | 16,248-18,248 | 22,000 (humps above) | 23,000 |
+  | 19,248-21,248 | 25,000 | 26,000 |
+  | 14,648-16,648 | 21,000 (humps above) | 22,000 |
+
+  A deck asked to be deeper, 3,859-13,859, ended near 14,000 ft, so then the asked top counts.
+- **Thin flat cloud above a deck lets light through and still looks solid from above.** Lower deck `8ST` 3,859 to about 8,800 ft, upper deck `ST` 14,648-16,648, all with light snow. Middle colour from below at 1,600 ft; one 5,000 ft deck alone gave 139,163,189 and one deck of 17,400 ft 84,126,172:
+
+  | Above the lower deck | From below | In the climb |
+  |---|---|---|
+  | upper 8 oktas | 111,144,180 | clear gap at 12,500 ft |
+  | upper 5 | 116,147,181 | not looked at |
+  | upper 3 | 137,162,189 | clear gap at 12,500 ft |
+  | upper 3, middle 3 at 9,250 | 113,145,180 | cloud nearly all the way |
+  | upper 3, middle 2 | 130,157,186 | cloud, with slots of sky from 12,500 ft |
+  | upper 3, middle 1 | 137,162,188 | clear gap |
+
+  - A single deck of 17,400 ft stays blue at 6 and 4 oktas. At 2 it is pale but the ground shows through it.
+  - For 12,000 ft of cloud, `8ST` with `3ST` at 9,259 gives 114,146,181 from below and 136,158,182 inside, against 102,138,177 and 80,114,159 as one deck.
+  - So overcast deeper than 9,000 ft goes out as `8ST`, one or two `2ST`, and `3ST` with its base 6,600 ft below the real top (`VolumetricLayers.WithLight`). KPDC's sky with its heaps and without the middle deck was seen so: 129,159,188 from below, clear above at 22,000 ft. The engine's own output, and two middle decks, are not seen in P3D yet.
   - At 15,000 ft the engine had put in a `1CU` at 9,242 ft from the blended reports, which cut the `8ST` from 21,248 to 9,143 ft. Fixed since: `CloudTops` keeps such cloud inside the deck, and `SkySteps` lowers a top before it adds a layer below it. The pictures above 15,000 ft show the wrong sky: loose heaps, and clear above from 24,000.
 - **P3D's own text for `GLOB` lists the add-on's layers, not those of our text.** There it read back `4CU021 5CU029 8ST038`, where we had sent `8CU030 8ST039`. So a base we lower may also reach P3D's ATIS.
 - **P3D reports the aircraft before it runs add-ons.** After a flight load, our add-on first answered 26 s after the first report of the aircraft.

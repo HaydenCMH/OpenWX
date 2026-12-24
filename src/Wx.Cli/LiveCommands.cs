@@ -48,7 +48,7 @@ internal sealed class LiveCommands(SourceOptions sources, EngineOptions options,
                 output.WriteLine(command is SimCommand.SetObservation c ? c.Text : command);
                 if (command is SimCommand.SetObservation { Clouds: { Count: > 0 } clouds })
                 {
-                    output.WriteLine($"  layers for our add-on, with derived tops, and heaps lowered to where P3D draws them right: {string.Join(", ", clouds.Where(l => l.BaseM < VolumetricLayers.FillerBaseM).Select(l => $"{l.Oktas}{l.Type} {l.BaseM / Units.MetresPerFoot:F0}-{l.TopM / Units.MetresPerFoot:F0} ft"))}");
+                    output.WriteLine($"  layers for our add-on, with derived tops, heaps and thin upper decks lowered to where P3D draws their tops right (flat cloud at least 6,600 ft deep): {string.Join(", ", clouds.Where(l => l.BaseM < VolumetricLayers.FillerBaseM).Select(l => $"{l.Oktas}{l.Type} {l.BaseM / Units.MetresPerFoot:F0}-{l.TopM / Units.MetresPerFoot:F0} ft"))}");
                 }
             }
         }

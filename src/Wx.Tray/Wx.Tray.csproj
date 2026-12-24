@@ -5,7 +5,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <AssemblyName>P3DLiveWeather</AssemblyName>
-    <Version>0.5.1</Version>
+    <Version>0.5.2</Version>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <!-- The assembly attribute in Directory.Build.props says the same. -->
     <GenerateSupportedOSPlatformAttribute>false</GenerateSupportedOSPlatformAttribute>

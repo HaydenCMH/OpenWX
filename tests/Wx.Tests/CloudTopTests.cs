@@ -177,6 +177,21 @@ public class CloudTopTests
         }
     }
 
+    /// <summary>KPDC: 3,859 to 21,248 ft was blue as one deck, and grey as decks at 3,859, 9,250 and 14,648 ft.</summary>
+    [Theory]
+    [InlineData(CloudType.ST, "1176-6476", "8:1176-2670 2:2820-3430 3:4464-5074")]
+    [InlineData(CloudType.ST, "1176-4834", "8:1176-2670 3:2822-3432")] // 12,000 ft deep.
+    [InlineData(CloudType.ST, "1176-3919", "8:1176-3919")] // 9,000 ft: one deck is grey enough.
+    [InlineData(CloudType.ST, "500-9500", "8:500-1994 2:2829-3439 2:5159-5768 3:7488-8098")] // The deepest there is. Not seen in P3D.
+    [InlineData(CloudType.CB, "1176-9000", "8:1176-9000")]
+    public void DeepOvercastLetsLightThrough(CloudType type, string reported, string sent)
+    {
+        var heights = reported.Split('-');
+        var layers = VolumetricLayers.WithLight([new(type, 8, int.Parse(heights[0]), TopM: int.Parse(heights[1]))]);
+        Assert.Equal(sent, string.Join(' ', layers.Select(l => $"{l.Oktas}:{l.BaseM:F0}-{l.TopM:F0}")));
+        Assert.All(layers.Zip(layers.Skip(1)), p => Assert.True(p.First.TopM < p.Second.BaseM));
+    }
+
     /// <summary>Pictures at Lihue: any base from 2,200 to 4,100 ft gave the same bottom, and 4,300 to 6,000 ft the next.</summary>
     [Theory]
     [InlineData(CloudType.CU, "1219-1829", "685-1295")] // 4,000 to 6,000 ft.

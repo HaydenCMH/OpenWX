@@ -76,6 +76,12 @@ The rest was seen on 2026-12-24 at KMIE, with the aircraft held still: tops and 
 - **Then:** stop and start the weather, switch the cloud setting and back, close the window and open it from the icon, start the app twice, close P3D and start it again, exit.
 - **Setup again:** with P3D running, "Update or repair" with the same version works. Uninstall with P3D open says to close it. Uninstall once from setup and once from Windows' list of installed apps. Afterwards the shortcut, the entry, the app and the add-on folder are gone, and settings are still there.
 
+## M5-5: grey overcast — stills done, waiting on the user in flight
+
+- **Done:** measured at KPDC on 2026-12-24 (see "Thin flat cloud above a deck" in sim-findings.md).
+- **Where:** a climb through a thick overcast, best with rain or snow, volumetric clouds, daylight. App 0.5.2 or later.
+- **Look for:** is the overcast grey from the ground? Is it cloud nearly all the way up, with some slots of sky? Does it end near the top that `wxctl plan` gives? Is the sky still right near sunset, and at night?
+
 ## M5-4: lower tops for heaped cloud — stills done, waiting on the user in flight
 
 - **Done:** measured on 2026-12-24 (see "height steps" in sim-findings.md). The lowest base in a step takes up to 2,000 ft off the tops.

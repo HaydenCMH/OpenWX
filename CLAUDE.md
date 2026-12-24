@@ -101,6 +101,7 @@ This is a summary for P3D 5.4.9. `docs/sim-findings.md` holds the evidence and w
 - Rain falls only if the lowest layer carries it, so all layers up to the one that rains get it.
 - Heaped cloud is never drawn thinner than about 6,500 ft. Its bottom is drawn in steps of 625 m above sea level, but its top counts from the base we send. So the add-on gets the lowest base in the step (`VolumetricLayers.WithLowTops`), and the text keeps the reported one.
 - Flat cloud (`ST`) has no gaps at any cover. So broken is sent as `5CU`, which has them (`VolumetricLayers.WithGaps`), and only overcast as `ST`.
+- Flat cloud is also drawn at least 6,600 ft deep, and turns as blue as a clear sky when much deeper. So overcast deeper than 9,000 ft is sent as a solid low deck with thin ones of 2 and 3 oktas above (`VolumetricLayers.WithLight`).
 - Haze fills the air up to the lowest cloud in the string, unless we send a depth.
 - A string alone cannot set tops. P3D then uses a fixed thickness per cloud type.
 
