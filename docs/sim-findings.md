@@ -161,7 +161,7 @@ Seen in window captures (about 20:30-20:45Z), nine stations 10 NM apart, aircraf
   - `CLR` then `8ST040`: sky stays clear, ground stays sunny. Then `CLR`: the overcast's shadow appears under a clear sky. Then `3CU040` after `8ST080`: the overcast is drawn, not the cumulus.
   - Sending the same strings again changes nothing. Nor does a wind-only change (`27010KT` to `27011KT`).
   - Changing the cloud base by 100 ft redraws, and shows the state before it, which looks right.
-- **Only the lowest layer is drawn.** On the runway at KMIE, 23:25-23:40Z, global mode, `40KM`, each sky sent twice. Same result in both of two passes, judged by the light on the ground:
+- **Corrected below: only the lowest layer seemed to be drawn.** On the runway at KMIE, 23:25-23:40Z, global mode, `40KM`, each sky sent twice. Same result in both of two passes, judged by the light on the ground:
 
   | Layers | Seen |
   |---|---|
@@ -169,7 +169,7 @@ Seen in window captures (about 20:30-20:45Z), nine stations 10 NM apart, aircraf
   | `2CU018 8ST069`; `2ST018 8ST069`; `2CU018 6ST057 8ST069` | sun, shadows, blue sky with the thin layer only |
   | `2CU018` | the same as the row above |
 
-  **Weaker than it looks (noted 2026-12-24):** the first of the two sends moved only the lowest layer. If P3D is one change behind for each layer, the upper ones were never redrawn. Forum users disagree: [some report several layers in v5.2](https://www.avsim.com/forums/topic/605584-clouds/page/3/), others there never see more than one. To be repeated with every layer moved.
+  **Wrong, as found on 2026-12-24:** the first of the two sends moved only the lowest layer, so the others were never redrawn. See the next point.
 
   Read-back lists every layer either way. So `SingleField` sends the ceiling as the lowest layer, with the cover of the thickest layer, and leaves out what is below it. `8ST057 8ST069` with rain, for `FEW009 BKN048 OVC060`, gave an overcast and falling rain. So did `8ST050` with a `CB` just above it.
 - **Climb through that sky**, KMIE, 23:36-23:40Z, `wxctl run` live, `4950NDV 8ST057&ST000RNMR000N 8ST069&ST000RNMR000N`. The aircraft was held still and photographed at 15 heights. Heights are above the airport (937 ft); `ST057` is 4,760 ft above it.
@@ -216,6 +216,13 @@ Seen in window captures (about 20:30-20:45Z), nine stations 10 NM apart, aircraf
   - No flicker: 36 pictures from 12,000 ft above the ground during 12 wind changes, one a second, all matched the sky before them. `4CU` stored 4,000-7,000 ft lay below the aircraft throughout, while the same cloud stored up to 14,000 ft enclosed it. Three pictures a second could miss a single odd frame.
   - The grey sky did not come back. After a `1CI390` with its top at 41,000 ft, the next clear sky and the next clouds both had blue above them.
   - Live weather from `wxctl run`: `8ST` with rain, stored about 6,400-11,400 ft above sea level. In cloud at 11,440 ft, blue sky starting to show at 12,440 ft, clear above at 13,940 ft. So it is drawn some 1,000-2,500 ft higher than stored.
+- **Several layers are drawn, and each is one change behind by itself.** P3D 5.4.9.28482, KMIE, 2026-12-24, volumetric clouds, `GLOB`, set through `WxClouds`, aircraft held still, judged from pictures. Layers, stored base-top in feet: `2CU` 2,400-4,400, `8ST` 12,000-16,000, `6CI` 30,000-32,000.
+  - Moving every layer by 100 ft in the first send draws them all: cumulus under a grey overcast from 500 ft, a white deck from 20,000 ft, with some cirrus above it. Moving only the lowest draws only the lowest. The order of the layers and moving them one at a time made no difference.
+  - **P3D remembers each layer by its place in the list.** After three layers, `2CU` alone, sent twice or four times, was still drawn with the old overcast and cirrus. A clear sky hides them, but they return with the next cloud.
+  - Something else in the same place replaces them. `2CU` plus `1CI` at 41,000-41,500 and `1CI` at 43,000-43,500 ft gave only the cumulus, in three tries, also after a clear sky. The fillers could not be seen.
+  - Two identical layers are refused (`AddNewCloudToTower` or the count after it), and only part of the list is then set. Whether any overlap is refused was not tested; layers 100 ft apart are fine.
+  - KMIE's `FEW015 SCT044 OVC055` as `2CU` 2,437-4,400, `4CU` 5,337-6,300 and `8ST` 6,437-11,360: broken-looking cloud under grey from 500 ft, in and among cloud at 4,000 ft, a white deck from 14,000 ft. The two lower layers could not be told apart.
+- **The grey sky is probably the haze.** With only the two fillers, at 41,000 ft, everything at 20,000 ft was pale haze. Read-back gives the visibility layer a depth that ends at the lowest cloud base (`50KM&B-1500&D2719` under a base of 1,219 m), so with only high cloud it fills the whole sky.
 - **`WeatherRequestCloudState` is no use for measuring this.** It gave full cover from 0 to 8,500 ft for nearly every sky, `CLR` included.
 - A merge (5 s, watched for 20 s; 15 s, watched for 20 s) causes no redraw at all.
 - **Workaround, confirmed:** send a near-copy, wait, then send the real sky. `8ST040` then `8ST041` works with gaps of 0.2, 0.5, 1 and 3 s, but not in the same burst. For a clear sky, `1CI390` then `CLR` works with 0.2, 0.5 and 1 s.
