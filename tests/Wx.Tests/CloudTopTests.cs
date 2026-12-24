@@ -146,8 +146,8 @@ public class CloudTopTests
         var sent = Fly("FEW015 SCT044 OVC055", 0, 10);
         var (near, real) = (sent[0], sent[1]);
 
-        // Bases above sea level, the airport being at 200 m.
-        Assert.Equal([657, 1541, 1876], real.Clouds.Take(3).Select(c => (int)Math.Round(c.BaseM)));
+        // Bases above sea level, the airport being at 200 m. The heaps at 657 and 1,541 m go down to 60 m above their step.
+        Assert.Equal([657, 1310, 1876], real.Clouds.Take(3).Select(c => (int)Math.Round(c.BaseM)));
         Assert.Equal(VolumetricLayers.FewestPlaces, real.Clouds.Count);
         Assert.All(near.Clouds.Zip(real.Clouds), p => Assert.Equal(30.48, p.First.BaseM - p.Second.BaseM, 6));
         Assert.All(near.Clouds.Zip(real.Clouds), p => Assert.Equal(30.48, p.First.TopM!.Value - p.Second.TopM!.Value, 6));
@@ -174,6 +174,23 @@ public class CloudTopTests
             engine.Update([new SurfaceReport(MetarParser.Parse(text).Metar, GeoPoint.FromDegrees(32.9, -97), 200, now, text)], new ModelAtmosphere(world, world));
             return [.. Enumerable.Range(from, seconds).SelectMany(s => engine.Step(now.AddSeconds(s), Here)).OfType<SimCommand.SetObservation>()];
         }
+    }
+
+    /// <summary>Pictures at Lihue: any base from 2,200 to 4,100 ft gave the same bottom, and 4,300 to 6,000 ft the next.</summary>
+    [Theory]
+    [InlineData(CloudType.CU, "1219-1829", "685-1295")] // 4,000 to 6,000 ft.
+    [InlineData(CloudType.CU, "1311-1829", "1310-1828")] // 4,300 ft is the lowest that counts for its step already.
+    [InlineData(CloudType.CU, "1255-1829", "1255-1829")] // Just above a step, so still drawn as below it.
+    [InlineData(CloudType.CU, "300-2700", "60-1460")] // Deeper would be drawn much taller at once.
+    [InlineData(CloudType.CU, "1000-5000", "1000-5000")] // A real tower.
+    [InlineData(CloudType.CU, "700-1300, 1400-2000", "685-1280, 1310-1910")]
+    [InlineData(CloudType.CU, "700-900, 1000-1600", "685-885, 1000-1600")] // Both in one step.
+    [InlineData(CloudType.ST, "1219-1829", "1219-1829")]
+    [InlineData(CloudType.CB, "1219-9000", "1219-9000")]
+    public void HeapsGoToTheBottomOfTheirHeightStep(CloudType type, string reported, string sent)
+    {
+        var layers = reported.Split(", ").Select(l => l.Split('-')).Select(l => new CloudLayer(type, 4, int.Parse(l[0]), TopM: int.Parse(l[1]))).ToArray();
+        Assert.Equal(sent, Show(VolumetricLayers.WithLowTops(layers)));
     }
 
     [Theory]

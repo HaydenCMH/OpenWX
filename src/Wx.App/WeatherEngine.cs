@@ -217,7 +217,7 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
         }
 
         redrawClouds = false;
-        commands.Add(new SimCommand.SetObservation(strategy.CloudMergeSeconds, text, ForAddOn(column.Clouds, nearCopy)));
+        commands.Add(new SimCommand.SetObservation(strategy.CloudMergeSeconds, text, ForAddOn(station.Weather.Clouds, nearCopy)));
         sent[id] = new Sent(column, text, now, nearCopy);
     }
 
@@ -230,7 +230,8 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
         }
 
         places = Math.Max(places, clouds.Count);
-        return VolumetricLayers.Fill(clouds, places, nearCopy);
+        var layers = VolumetricLayers.WithLowTops(clouds);
+        return VolumetricLayers.Fill(nearCopy ? VolumetricLayers.NearCopy(layers) : layers, places, nearCopy);
     }
 
     private sealed record Sent(WeatherColumn Column, string Text, DateTimeOffset TimeUtc, bool IsNearCopy);
