@@ -67,6 +67,12 @@ The rest was seen on 2026-12-24 at KMIE, with the aircraft held still: tops and 
 - **Command:** `wxctl run`, for a flight of an hour or more through changing weather, in some of it above FL200.
 - **Look for:** no crash, and no message that the cloud add-on does not answer. Can you see the sky change, which it now does in small steps at least 30 s apart? Does it do so too often? Do old clouds stay where the weather reports none? Is there a visible edge at about 10,000 ft above the ground under high cloud, where the haze ends? Is the sky ever grey?
 
+## M5-4: lower tops for heaped cloud — not run yet
+
+- **Where:** parked with the brake set, `wxctl` stopped. `out/harness/tops/squeeze.py` holds the aircraft at 9,000 ft and puts it back.
+- **What:** `5CU` with thinner layers, a flat top shape, deviations of 500 and 3,000 ft, and a thin layer just above it. All through the fields the add-on already sets.
+- **Look for:** any of them with tops clearly below those of the plain layer. If none, accept the height or send broken as `ST` again.
+
 ## M5-3: small changes of the sky in flight — stills done, waiting on the user in flight
 
 - **Done:** stills at PHLI on 2026-12-24. Heaps shrink in place (see sim-findings.md). `ST` looks solid at any cover.

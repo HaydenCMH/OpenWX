@@ -96,6 +96,29 @@ public class SkyTests
         Assert.Equal(expected, Text(SkyBlend.Of([(Layers(parts[0]), firstShare), (Layers(parts[1]), 1 - firstShare)])));
     }
 
+    [Theory]
+    [InlineData("2CU 500, 6ST 1000, 8ST 2000", "2CU 500, 5CU 1000, 8ST 2000")]
+    [InlineData("5ST 1000 R", "5CU 1000 R")]
+    [InlineData("7ST 1000", "6CU 1000")] // Only from a blend: nearly overcast.
+    [InlineData("6CI 9000", "6CI 9000")]
+    public void BrokenCloudIsHeapsSoThatItHasGaps(string reported, string sent) =>
+        Assert.Equal(sent, Text(VolumetricLayers.WithGaps(Layers(reported))));
+
+    [Fact]
+    public void OvercastOpensUpGradually()
+    {
+        // P3D draws ST solid at any cover, so it must turn into heaps while those are still nearly solid too.
+        var (shown, target) = (Layers("8ST 1000") as IReadOnlyList<CloudLayer>, Layers("2CU 1000"));
+        var texts = new List<string>();
+        for (var i = 0; i < 6; i++)
+        {
+            shown = SkySteps.Next(shown, target);
+            texts.Add(Text(shown));
+        }
+
+        Assert.Equal(["7CU 1000", "6CU 1000", "5CU 1000", "4CU 1000", "3CU 1000", "2CU 1000"], texts);
+    }
+
     [Fact]
     public void OneReportIsKeptAsItIs()
     {

@@ -15,10 +15,18 @@ public static class VolumetricLayers
     /// <summary>Above every aircraft and nearly every storm.</summary>
     public const double FillerBaseM = 60_000 * Units.MetresPerFoot;
 
+    private const int Overcast = 8;
     private const double FillerDepthM = 500 * Units.MetresPerFoot;
     private const double FillerStepM = 1000 * Units.MetresPerFoot;
     private const double ShiftM = 100 * Units.MetresPerFoot;
     private const double ClearCopyBaseM = 39_000 * Units.MetresPerFoot;
+
+    /// <summary>
+    /// Broken cloud as heaps. Flat cloud is drawn without gaps whatever its cover, and heaps show them only from 5 oktas
+    /// down. P3D draws heaps taller than asked, which is the price.
+    /// </summary>
+    public static IReadOnlyList<CloudLayer> WithGaps(IReadOnlyList<CloudLayer> clouds) =>
+        [.. clouds.Select(c => c is { Type: CloudType.ST, Oktas: < Overcast } ? c with { Type = CloudType.CU, Oktas = Math.Min(c.Oktas, c.Oktas == Overcast - 1 ? 6 : 5) } : c)];
 
     /// <summary>A sky in which every layer differs from the real one, just enough for P3D to notice.</summary>
     public static IReadOnlyList<CloudLayer> NearCopy(IReadOnlyList<CloudLayer> clouds) => clouds.Count == 0

@@ -170,8 +170,11 @@ public static class SkySteps
         var (fromM, toM) = (from.TopM ?? from.BaseM, to.TopM ?? to.BaseM);
         var topM = Math.Abs(toM - fromM) <= TopNearM ? fromM : Math.Clamp(toM, fromM - TopStepM, fromM + TopStepM);
 
-        // Another kind of cloud looks different, so it changes when the rest nearly fits.
-        return (Math.Abs(to.Oktas - oktas) <= OktaStep ? to : from) with { Oktas = oktas, BaseM = from.BaseM, TopM = topM };
+        // Flat and heaped cloud look alike only when nearly overcast, so that is where one becomes the other.
+        // Other kinds change when the rest nearly fits.
+        var early = from.Type == CloudType.ST && to.Type == CloudType.CU;
+        var late = from.Type == CloudType.CU && to.Type == CloudType.ST;
+        return (early || (!late && Math.Abs(to.Oktas - oktas) <= OktaStep) || oktas == to.Oktas ? to : from) with { Oktas = oktas, BaseM = from.BaseM, TopM = topM };
     }
 
     /// <summary>For each layer shown, the target it becomes, or -1. The nearest first, and none may pass another.</summary>

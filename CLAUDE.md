@@ -99,6 +99,7 @@ This is a summary for P3D 5.4.9. `docs/sim-findings.md` holds the evidence and w
 - Layers may not be identical, and we never let them overlap.
 - Rain falls only if the lowest layer carries it, so all layers up to the one that rains get it.
 - Heaped cloud is never drawn thinner than about 6,500 ft, and tops come out higher than asked.
+- Flat cloud (`ST`) has no gaps at any cover. So broken is sent as `5CU`, which has them (`VolumetricLayers.WithGaps`), and only overcast as `ST`.
 - Haze fills the air up to the lowest cloud in the string, unless we send a depth.
 - A string alone cannot set tops. P3D then uses a fixed thickness per cloud type.
 
