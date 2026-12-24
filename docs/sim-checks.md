@@ -69,7 +69,7 @@ The rest was seen on 2026-12-24 at KMIE, with the aircraft held still: tops and 
 
 ## M5-2: tray app and installer — partly done, waiting on the user
 
-**Seen on 2026-12-24 with 0.5.0:** it installs, starts, waits for P3D and connects by itself. The window, the Start menu entry and the installed apps entry are right, and the add-on file was replaced. At KRND under a clear sky, wind, pressure and visibility matched the METAR. Not yet tried: clouds through the app, "Update or repair", uninstalling, and the "Then" list below.
+**Seen on 2026-12-24 with 0.5.0:** it installs, starts, waits for P3D and connects by itself. The window, the Start menu entry and the installed apps entry are right, and the add-on file was replaced. At KRND under a clear sky, wind, pressure and visibility matched the METAR. With 0.5.1 at KPDC, clouds and snow arrived and there was no false alarm. Not yet tried: uninstalling, and the "Then" list below.
 
 - **Before:** no `wxctl run`, P3D closed. Open `out/installer/P3DLiveWeatherSetup.exe` from File Explorer and choose Install. Not from a Claude session: Windows would then keep the files and the apps entry private to Claude.
 - **Look for:** the app starts, and is in the Start menu and in the list of installed apps with its icon. The window has a dark title bar, buttons light up in orange, and the icon's menu is dark. Its window says it waits for Prepar3D. With P3D and a flight loaded it turns green, shows the nearest report and says the cloud add-on works.
