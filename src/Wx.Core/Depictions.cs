@@ -44,6 +44,7 @@ public static class CloudChange
 {
     private const double SmallBaseChangeM = 300;
     private const double SmallBaseChangeShare = 0.25;
+    private const double SmallTopChangeM = 1000;
 
     /// <summary>Whether a pilot would notice the difference.</summary>
     public static bool IsNoticeable(IReadOnlyList<CloudLayer> from, IReadOnlyList<CloudLayer> to) =>
@@ -54,7 +55,8 @@ public static class CloudChange
                 || a.PrecipitationType != b.PrecipitationType
                 || (a.PrecipitationType != PrecipitationType.None && a.PrecipitationRate != b.PrecipitationRate)
                 || Math.Abs(a.Oktas - b.Oktas) >= 2
-                || Math.Abs(a.BaseM - b.BaseM) > Math.Max(SmallBaseChangeM, SmallBaseChangeShare * a.BaseM);
+                || Math.Abs(a.BaseM - b.BaseM) > Math.Max(SmallBaseChangeM, SmallBaseChangeShare * a.BaseM)
+                || Math.Abs((a.TopM - b.TopM) ?? 0) > SmallTopChangeM;
         });
 }
 
@@ -80,7 +82,7 @@ public sealed class SingleField(EngineOptions options) : IDepictionStrategy
     public StationPlan Plan(PlanRequest request)
     {
         var target = request.Field.ColumnAt(request.Position, request.GroundAltitudeM, 0);
-        target = target with { Clouds = MainLayerLowest(target.Clouds) };
+        target = target with { Clouds = request.Field.WithTops(request.Position, request.GroundAltitudeM, MainLayerLowest(target.Clouds)) };
         if (shown is null || request.Starting || (request.Time - changedUtc >= options.CloudInterval && CloudChange.IsNoticeable(shown, target.Clouds)))
         {
             shown = target.Clouds;

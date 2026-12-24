@@ -95,6 +95,10 @@ public sealed class WeatherField
         }
     }
 
+    /// <summary>Estimates how high these clouds reach here. Their heights must count from sea level.</summary>
+    public IReadOnlyList<CloudLayer> WithTops(GeoPoint point, double groundM, IReadOnlyList<CloudLayer> clouds) =>
+        clouds.Count == 0 ? clouds : CloudTops.Add(clouds, model.ProfileAt(point, time), groundM);
+
     /// <summary>The METAR that gives the clouds here. Null when they are derived from the model.</summary>
     public SurfaceReport? CloudSource(GeoPoint point) => CloudReport(Near(point));
 

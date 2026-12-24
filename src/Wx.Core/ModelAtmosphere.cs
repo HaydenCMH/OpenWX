@@ -153,4 +153,20 @@ public static class Humidity
         var gamma = Math.Log(Math.Clamp(relativeHumidity, 0.01, 1)) + (17.62 * celsius / (243.12 + celsius));
         return (243.12 * gamma / (17.62 - gamma)) + Units.ZeroCelsiusK;
     }
+
+    /// <summary>From 0 to 1, over water: the inverse of <see cref="DewPointK"/>.</summary>
+    public static double Relative(double temperatureK, double dewPointK) => VapourPressurePa(dewPointK) / VapourPressurePa(temperatureK);
+
+    /// <summary>Kilograms of water vapour per kilogram of dry air, when saturated at this temperature.</summary>
+    public static double MixingRatio(double dewPointK, double pressurePa)
+    {
+        var vapourPa = VapourPressurePa(dewPointK);
+        return 0.622 * vapourPa / Math.Max(pressurePa - vapourPa, 1);
+    }
+
+    private static double VapourPressurePa(double dewPointK)
+    {
+        var celsius = dewPointK - Units.ZeroCelsiusK;
+        return 611.2 * Math.Exp(17.62 * celsius / (243.12 + celsius));
+    }
 }

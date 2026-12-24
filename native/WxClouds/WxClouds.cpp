@@ -1,4 +1,5 @@
-// A Prepar3D add-on that reads and replaces the cloud layers of one weather station, which SimConnect cannot do with tops.
+// A Prepar3D add-on that sets the weather of one station with cloud tops, which SimConnect cannot do.
+// Text and clouds go in together, so that no frame shows the clouds the text would give.
 // It runs inside the simulator, so it stays idle until asked, checks all it is given, and stops for good after any fault.
 #include <windows.h>
 #include <atlcomcli.h>
@@ -14,7 +15,14 @@ namespace
     class SimStation
     {
     public:
-        explicit SimStation(P3D::IWeatherStationV430& station) : station(station) {}
+        SimStation(P3D::IWeatherSystemV500& weather, P3D::IWeatherStationV430& station) : weather(weather), station(station) {}
+
+        bool SetText(const char* text)
+        {
+            wchar_t wide[wx::MaxText]{};
+            for (auto i = 0; text[i] != 0; i++) { wide[i] = static_cast<wchar_t>(text[i]); }
+            return SUCCEEDED(weather.SetMetarData(wide, 0));
+        }
 
         bool Clear() { return SUCCEEDED(station.ClearAllCloudsAtTower()); }
 
@@ -47,6 +55,7 @@ namespace
         }
 
     private:
+        P3D::IWeatherSystemV500& weather;
         P3D::IWeatherStationV430& station;
     };
 
@@ -108,17 +117,14 @@ namespace
         {
             if (!shared && !Attach()) { return; }
 
-            const auto id = shared->requestId;
-            if (id == shared->doneId) { return; }
-            MemoryBarrier();
+            if (InterlockedCompareExchange(&shared->state, wx::Serving, wx::Asked) != wx::Asked) { return; }
 
-            // Copy first, so that the caller cannot change it after the checks.
-            const wx::Request request = shared->request;
+            // Copied, so that nothing can change it after the checks.
+            request = shared->request;
             wx::Reply reply{};
-            reply.result = wx::IsValid(request) ? Serve(request, reply) : wx::BadRequest;
+            reply.result = wx::IsValid(request) ? Serve(reply) : wx::BadRequest;
             shared->reply = reply;
-            MemoryBarrier();
-            shared->doneId = id;
+            InterlockedExchange(&shared->state, wx::Done);
         }
 
         bool Attach()
@@ -131,7 +137,12 @@ namespace
             mapping = OpenFileMappingW(FILE_MAP_READ | FILE_MAP_WRITE, FALSE, wx::MappingName);
             if (!mapping) { return false; }
             shared = static_cast<wx::Shared*>(MapViewOfFile(mapping, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, sizeof(wx::Shared)));
-            if (shared && shared->magic == wx::Magic && shared->version == wx::Version) { return true; }
+            if (shared && shared->magic == wx::Magic)
+            {
+                // Left over from a simulator that crashed.
+                InterlockedCompareExchange(&shared->state, wx::Idle, wx::Serving);
+                return true;
+            }
 
             if (shared) { UnmapViewOfFile(shared); shared = nullptr; }
             CloseHandle(mapping);
@@ -139,7 +150,7 @@ namespace
             return false;
         }
 
-        int32_t Serve(const wx::Request& request, wx::Reply& reply)
+        int32_t Serve(wx::Reply& reply)
         {
             reply.enhancedAtmospherics = weather->GetEnhancedAtmospherics() ? 1 : 0;
             reply.weatherMode = weather->GetWeatherMode();
@@ -147,15 +158,15 @@ namespace
             CComPtr<P3D::IWeatherStationV430> station;
             if (FAILED(weather->GetWeatherStation(request.station, &station)) || !station || !station->IsValid()) { return wx::NoStation; }
 
-            SimStation simStation(*station);
-            const auto result = wx::Run(request, simStation, reply);
-            return result == wx::Ok && request.command == wx::ReplaceAndReload && FAILED(weather->ReloadWeather()) ? wx::SimRefused : result;
+            SimStation simStation(*weather, *station);
+            return wx::Run(request, simStation, reply);
         }
 
         CComPtr<P3D::IWeatherSystemV500> weather;
         CComPtr<P3D::IEventServiceV400> events;
         HANDLE mapping = nullptr;
         wx::Shared* shared = nullptr;
+        wx::Request request{};
         ULONGLONG lastLookMs = 0;
         bool faulted = false;
     };

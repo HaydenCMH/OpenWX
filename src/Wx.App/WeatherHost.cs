@@ -170,6 +170,9 @@ public sealed class WeatherHost(Func<Task<ISimLink>> connect, WeatherEngine engi
             case AircraftState state:
                 (Aircraft, seenAt) = (state, clock.GetTimestamp());
                 break;
+            case CloudTopsChanged tops:
+                log(tops.AreOurs ? "Setting the height of cloud tops." : "Our cloud add-on in P3D does not answer, so P3D decides how high clouds reach.");
+                break;
             case FlightLoaded:
                 log("A flight was loaded, so the weather is set again.");
                 break;

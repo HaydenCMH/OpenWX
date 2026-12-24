@@ -140,11 +140,21 @@ public class EngineTests
         engine.Update([Report("KAAA", Home, 9040)], Model);
         var first = engine.Step(Noon.AddSeconds(1), Aircraft(Home, 200));
         Assert.Equal(depiction == Depiction.SingleField ? new SimCommand.SetModeGlobal() : new SimCommand.SetModeCustom(), first[0]);
-        Assert.InRange(first.Count, 3, 10);
+        if (depiction == Depiction.SingleField)
+        {
+            // Our add-on inside the sim could overtake the change of mode, so the weather comes a step later.
+            Assert.Equal(2, first.Count);
+            Assert.IsType<SimCommand.SetObservation>(Assert.Single(engine.Step(Noon.AddSeconds(2), Aircraft(Home, 200))));
+        }
+        else
+        {
+            Assert.InRange(first.Count, 3, 10);
+        }
+
 
         engine.Handle(new WeatherModeChanged(WeatherMode.Theme));
         Assert.Equal(WeatherMode.Theme, engine.TakenOverBy);
-        Assert.Empty(engine.Step(Noon.AddSeconds(2), Aircraft(Home, 200)));
+        Assert.Empty(engine.Step(Noon.AddSeconds(3), Aircraft(Home, 200)));
     }
 
     [Fact]

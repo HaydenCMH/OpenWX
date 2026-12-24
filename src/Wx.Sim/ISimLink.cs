@@ -1,4 +1,5 @@
 using System.Threading.Channels;
+using Wx.Core;
 
 namespace Wx.Sim;
 
@@ -34,7 +35,18 @@ public abstract record SimCommand
     public sealed record RemoveStation(string Id) : SimCommand;
 
     /// <param name="CloudMergeSeconds">Merges clouds only, and only in custom mode.</param>
-    public sealed record SetObservation(uint CloudMergeSeconds, string Text) : SimCommand;
+    /// <param name="Clouds">The text's clouds with their tops, for a link that can set those. Empty leaves them to P3D.</param>
+    public sealed record SetObservation(uint CloudMergeSeconds, string Text, IReadOnlyList<CloudLayer> Clouds) : SimCommand
+    {
+        public SetObservation(uint cloudMergeSeconds, string text) : this(cloudMergeSeconds, text, [])
+        {
+        }
+
+        public bool Equals(SetObservation? other) =>
+            other is not null && CloudMergeSeconds == other.CloudMergeSeconds && Text == other.Text && Clouds.SequenceEqual(other.Clouds);
+
+        public override int GetHashCode() => HashCode.Combine(CloudMergeSeconds, Text);
+    }
 
     public sealed record RequestStation(uint RequestId, string Id) : SimCommand;
 
@@ -77,6 +89,9 @@ public sealed record SimException(uint Code, uint PacketId, uint ParameterIndex,
 }
 
 public sealed record WeatherModeChanged(WeatherMode Mode) : SimMessage;
+
+/// <summary>Whether we set the height of cloud tops, through our add-on inside P3D, or P3D does.</summary>
+public sealed record CloudTopsChanged(bool AreOurs) : SimMessage;
 
 /// <summary>The user paused the sim or let it go on. Reported once at the start too.</summary>
 public sealed record PauseChanged(bool Paused) : SimMessage;

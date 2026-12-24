@@ -1,0 +1,190 @@
+using System.IO.MemoryMappedFiles;
+using System.Text;
+using Wx.App;
+using Wx.Cli;
+using Wx.Core;
+using Wx.Sim;
+
+namespace Wx.Tests;
+
+public class CloudTopTests
+{
+    private static readonly AircraftState Here = new(32.9, -97, 200, 200, 0, 0, 288, 101_325);
+
+    /// <summary>
+    /// Saturation vapour pressures of 23.4, 12.3 and 6.11 hPa at 20, 10 and 0 C, and moist lapse rates at 1000 hPa
+    /// of 4.3, 6.5 and 8.6 K per km at 20, 0 and -20 C, are the rounded values of the usual meteorological tables.
+    /// </summary>
+    [Fact]
+    public void TheFormulasGiveTheTablesValues()
+    {
+        Assert.Equal(12.27 / 23.37, Humidity.Relative(293.15, 283.15), 2);
+        Assert.Equal(0.0149, Humidity.MixingRatio(293.15, 100_000), 3);
+        foreach (var (celsius, lapse) in new[] { (20, 4.3), (0, 6.5), (-20, 8.6) })
+        {
+            var kelvin = celsius + 273.15;
+            Assert.InRange(CloudTops.MoistLapseKPerM(kelvin, Humidity.MixingRatio(kelvin, 100_000)) * 1000, lapse - 0.2, lapse + 0.2);
+        }
+    }
+
+    [Theory]
+    [InlineData("8ST 1000", 2500, "1000-2500")] // Up to where the air turns dry.
+    [InlineData("8ST 1000", 800, "1000-1300")] // The model has no cloud there, but the METAR does.
+    [InlineData("8ST 1000 R", 1200, "1000-2500")] // Rain needs some depth.
+    [InlineData("8ST 1000", 14000, "1000-10000")]
+    [InlineData("2CU 1000", 14000, "1000-5000")]
+    [InlineData("4CU 1000, 8ST 2000", 2500, "1000-2500")] // They touch, so one layer has to show both.
+    [InlineData("4CU 1000, 8ST 6000", 1500, "1000-1600, 6000-6300")]
+    public void LayersEndWhereTheAirTurnsDry(string clouds, double moistToM, string expected) =>
+        Assert.Equal(expected, Show(CloudTops.Add(Layers(clouds), Air(moistToM, 6.5), 0)));
+
+    [Fact]
+    public void StormsReachWhereRisingAirStops()
+    {
+        // Warm, moist and unstable up to a tropopause at 12 km, as below a summer storm.
+        var summer = Air(moistToM: 3000, lapseKPerKm: 7.5, surfaceC: 30, tropopauseM: 12_000);
+        var storm = Assert.Single(CloudTops.Add(Layers("4CB 1000 R"), summer, 0));
+        Assert.InRange(storm.TopM!.Value, 12_000, 16_500);
+
+        // Cold and stable: nothing rises by itself, yet the METAR says there is a storm.
+        var winter = Air(3000, 4, surfaceC: 0);
+        Assert.Equal(0, CloudTops.StormTopM(winter, 0));
+        Assert.Equal("1000-7000", Show(CloudTops.Add(Layers("4CB 1000 R"), winter, 0)));
+
+        // It stands on a deck below it, without overlap.
+        var both = CloudTops.Add(Layers("8ST 1000 R, 2CB 1200 R"), summer, 0);
+        Assert.Equal([CloudType.ST, CloudType.CB], both.Select(c => c.Type));
+        Assert.True(both[0].TopM < both[1].BaseM && both[1].BaseM < both[1].TopM);
+    }
+
+    [Fact]
+    public async Task WeatherGoesThroughTheAddOnWhileItAnswers()
+    {
+        var clock = new VirtualClock(DateTimeOffset.UnixEpoch);
+        var sim = new FakeSimLink(Here);
+        var addOn = new FakeCloudAddOn(sim) { Silent = true };
+        await using var link = new CloudTopLink(sim, addOn, clock);
+        var weather = new SimCommand.SetObservation(0, "GLOB 000000Z 09010KT 2CU040&CU000RNVN000N", Layers("2CU 1000"));
+
+        Assert.NotEqual(0u, await link.SendAsync(weather));
+        Assert.Empty(Said(1));
+        Assert.Equal([new CloudTopsChanged(false)], Said(12)); // Missing, which is said once.
+        addOn.Silent = false;
+        Assert.Equal([new CloudTopsChanged(true)], Said(5));
+        Assert.Equal(0u, await link.SendAsync(weather));
+        Assert.Equal(1, addOn.Count);
+
+        // Without tops there is nothing for it to do.
+        Assert.NotEqual(0u, await link.SendAsync(weather with { Clouds = [] }));
+
+        // When it falls silent the weather still arrives, and it gets a minute's rest.
+        addOn.Silent = true;
+        Assert.NotEqual(0u, await link.SendAsync(weather));
+        Assert.Equal([new CloudTopsChanged(false)], Said(30));
+        addOn.Silent = false;
+        Assert.Empty(Said(25));
+        Assert.Equal([new CloudTopsChanged(true)], Said(20));
+        Assert.Equal(1, addOn.Count);
+
+        List<CloudTopsChanged> Said(int seconds)
+        {
+            var said = new List<CloudTopsChanged>();
+            for (var i = 0; i < seconds; i++)
+            {
+                clock.Advance(TimeSpan.FromSeconds(1));
+                sim.Say(Here);
+                while (link.Messages.TryRead(out var message))
+                {
+                    said.AddRange(message is CloudTopsChanged tops ? [tops] : []);
+                }
+            }
+
+            return said;
+        }
+    }
+
+    [Fact]
+    public void TheSkyIsDrawnAgainWhenTheTopsBecomeOurs()
+    {
+        var options = new EngineOptions();
+        var engine = new WeatherEngine(options, new SingleField(options));
+        var world = GribTests.State(GribTests.Sample009);
+        var text = "METAR KAAA 232100Z 00000KT 10SM BKN014 20/10 A2980";
+        var now = new DateTimeOffset(2026, 12, 23, 21, 0, 0, TimeSpan.Zero);
+        engine.Update([new SurfaceReport(MetarParser.Parse(text).Metar, GeoPoint.FromDegrees(32.9, -97), 200, now, text)], new ModelAtmosphere(world, world));
+        Assert.All(Run(0, 10), c => Assert.All(c.Clouds, l => Assert.True(l.TopM > l.BaseM)));
+        Assert.Empty(Run(10, 5));
+
+        engine.Handle(new CloudTopsChanged(true));
+        var again = Run(15, 5);
+        Assert.Equal(2, again.Count);
+        Assert.True(again[0].Clouds[0].BaseM > again[1].Clouds[0].BaseM);
+        engine.Handle(new CloudTopsChanged(true));
+        Assert.Empty(Run(20, 5));
+
+        // A new sim starts without our add-on, whatever the last one had.
+        engine.Handle(new SimOpened("P3D", new Version(5, 4)));
+        engine.Handle(new CloudTopsChanged(true));
+        Assert.Equal(2, Run(25, 5).Count);
+
+        List<SimCommand.SetObservation> Run(int from, int seconds) =>
+            [.. Enumerable.Range(from, seconds).SelectMany(s => engine.Step(now.AddSeconds(s), Here)).OfType<SimCommand.SetObservation>()];
+    }
+
+    /// <summary>The offsets are those of native/WxClouds/CloudLink.h, counted by hand, and the numbers those of the SDK.</summary>
+    [Fact]
+    public async Task TheRequestIsLaidOutAsTheAddOnReadsIt()
+    {
+        var name = $@"Local\WxTest.{Guid.NewGuid():N}";
+        using var addOn = new SharedMemoryAddOn(name);
+        using var file = MemoryMappedFile.OpenExisting(name);
+        using var view = file.CreateViewAccessor();
+        var cloud = new CloudLayer(CloudType.CB, 5, 1000, CloudTop.Anvil, Turbulence.Heavy, PrecipitationRate.Moderate, PrecipitationType.Snow, 50, Icing.Light, 9000);
+        var setting = addOn.SetAsync("GLOB 000000Z", [cloud with { Type = CloudType.CI }, cloud]);
+
+        Assert.Equal(1, view.ReadInt32(4)); // Asked.
+        Assert.Equal(1, view.ReadInt32(8)); // Set.
+        Assert.Equal("GLOB\0\0\0\0", Text(12, 8));
+        Assert.Equal(2, view.ReadInt32(20));
+        Assert.Equal([4, 5, 2, 3, 2, 2, 2], Enumerable.Range(0, 7).Select(i => view.ReadInt32(24 + 44 + (4 * i))));
+        Assert.Equal([1000f, 9000, 0, 50], Enumerable.Range(7, 4).Select(i => view.ReadSingle(24 + 44 + (4 * i))));
+        Assert.Equal("GLOB 000000Z\0", Text(24 + (8 * 44), 13));
+
+        // Refused by the sim.
+        view.Write(24 + (8 * 44) + 2048, 3);
+        view.Write(4, 3);
+        Assert.False(await setting);
+
+        // Nobody answers: the request is taken back, so that it cannot be served late.
+        Assert.False(await addOn.SetAsync("GLOB 000000Z", [cloud]));
+        Assert.Equal(0, view.ReadInt32(4));
+
+        string Text(int at, int length)
+        {
+            var bytes = new byte[length];
+            view.ReadArray(at, bytes, 0, length);
+            return Encoding.ASCII.GetString(bytes);
+        }
+    }
+
+    private static string Show(IReadOnlyList<CloudLayer> clouds) => string.Join(", ", clouds.Select(c => $"{c.BaseM:F0}-{c.TopM:F0}"));
+
+    private static CloudLayer[] Layers(string text) =>
+    [
+        .. text.Split(", ").Select(t => t.Split(' ')).Select(w => new CloudLayer(
+            Enum.Parse<CloudType>(w[0][1..]), w[0][0] - '0', double.Parse(w[1], System.Globalization.CultureInfo.InvariantCulture),
+            PrecipitationType: w.Length > 2 ? PrecipitationType.Rain : PrecipitationType.None)),
+    ];
+
+    /// <summary>Saturated up to one height and dry above, cooling steadily up to the tropopause.</summary>
+    private static AtmosphereProfile Air(double moistToM, double lapseKPerKm, double surfaceC = 15, double tropopauseM = 11_000) => new(
+        [
+            .. Enumerable.Range(0, 171).Select(i => i * 100.0).Select(m =>
+            {
+                var kelvin = surfaceC + 273.15 - (lapseKPerKm * Math.Min(m, tropopauseM) / 1000);
+                return new AirLevel(m, default, kelvin, Humidity.DewPointK(kelvin, m <= moistToM ? 1 : 0.2));
+            }),
+        ],
+        default,
+        101_325);
+}

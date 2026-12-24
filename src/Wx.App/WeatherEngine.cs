@@ -13,6 +13,7 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
     private const double WorthSendingNear = 0.5;
     private const double WorthSendingFar = 2;
 
+    private const double NearCopyShiftM = 100 * Units.MetresPerFoot;
     private const double JumpM = 10_000;
     private const double FastestAircraftMps = 700;
 
@@ -41,6 +42,8 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
     private bool paused;
     private bool inMenu;
     private bool settling;
+    private bool topsAreOurs;
+    private bool redrawClouds;
     private DateTimeOffset? settledUtc;
     private DateTimeOffset steppedUtc;
     private DateTimeOffset plannedUtc;
@@ -81,6 +84,17 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
             // Our own change is reported too, so only another mode means someone else did it.
             case WeatherModeChanged changed when started && changed.Mode != OurMode:
                 TakenOverBy = changed.Mode;
+                break;
+
+            // The add-on starts anew with the sim, and says so when it does.
+            case SimOpened:
+                topsAreOurs = false;
+                break;
+
+            // Until now the sky was drawn with other tops, and P3D redraws it only when told twice.
+            case CloudTopsChanged change:
+                redrawClouds |= change.AreOurs != topsAreOurs && strategy.GlobalMode;
+                topsAreOurs = change.AreOurs;
                 break;
 
             case PauseChanged change:
@@ -146,6 +160,11 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
             started = true;
             commands.Add(strategy.GlobalMode ? new SimCommand.SetModeGlobal() : new SimCommand.SetModeCustom());
             commands.Add(new SimCommand.SetDynamicUpdateRate(0));
+            if (strategy.GlobalMode)
+            {
+                // The add-on that sets cloud tops could overtake the change of mode, so the weather waits a step.
+                return commands;
+            }
         }
 
         if (starting && !strategy.GlobalMode)
@@ -173,7 +192,7 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
         }
 
         var column = station.Follows ? air!.Rebase(station.Site.ElevationM) : station.Weather;
-        var newClouds = old is null || !old.Column.Clouds.SequenceEqual(station.Weather.Clouds);
+        var newClouds = old is null || (redrawClouds && station.Weather.Clouds.Count > 0) || !old.Column.Clouds.SequenceEqual(station.Weather.Clouds);
         var nearCopy = newClouds && strategy.CloudsNeedNearCopy && old?.IsNearCopy != true;
         column = column with { Clouds = nearCopy ? NearCopy(station.Weather.Clouds) : station.Weather.Clouds };
         if (!newClouds)
@@ -197,14 +216,15 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
             commands.Add(new SimCommand.CreateStation(id, "P3D Live Weather", latitudeDeg, longitudeDeg, station.Site.ElevationM));
         }
 
-        commands.Add(new SimCommand.SetObservation(strategy.CloudMergeSeconds, text));
+        redrawClouds = false;
+        commands.Add(new SimCommand.SetObservation(strategy.CloudMergeSeconds, text, column.Clouds.All(c => c.TopM is not null) ? column.Clouds : []));
         sent[id] = new Sent(column, text, now, nearCopy);
     }
 
     /// <summary>A sky that differs from the real one just enough for P3D to notice.</summary>
     private static CloudLayer[] NearCopy(IReadOnlyList<CloudLayer> clouds) => clouds.Count == 0
-        ? [new CloudLayer(CloudType.CI, 1, 39_000 * Units.MetresPerFoot)]
-        : [clouds[0] with { BaseM = clouds[0].BaseM + (100 * Units.MetresPerFoot) }, .. clouds.Skip(1)];
+        ? [new CloudLayer(CloudType.CI, 1, 39_000 * Units.MetresPerFoot, TopM: 41_000 * Units.MetresPerFoot)]
+        : [clouds[0] with { BaseM = clouds[0].BaseM + NearCopyShiftM, TopM = clouds[0].TopM + NearCopyShiftM }, .. clouds.Skip(1)];
 
     private sealed record Sent(WeatherColumn Column, string Text, DateTimeOffset TimeUtc, bool IsNearCopy);
 }

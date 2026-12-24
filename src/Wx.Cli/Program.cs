@@ -22,6 +22,8 @@ const string Usage = """
 
     wxctl probe strings [--out DIR]                 Inject test strings, read them back, show the differences (about 2 minutes)
     wxctl probe clouds --label NAME [--out DIR]     Change clouds step by step and measure stutter (about 75 seconds)
+    wxctl probe tops [--out DIR]                    Set clouds with tops through our add-on in P3D, and check that they arrive and stay
+                                                    (about 45 seconds)
     wxctl probe airports [ID...] [--out DIR] [--cache DIR]
                                                     Set real METARs at the given airports, or the 5 nearest, and compare (about 15 seconds)
     wxctl probe aloft [ID...] [--lift] [--out DIR] [--cache DIR]
@@ -163,7 +165,7 @@ if (words is ["plan"] or ["run"])
     double? Option(string key) => options.TryGetValue(key, out var text) ? double.Parse(text, CultureInfo.InvariantCulture) : null;
 }
 
-if (words is not (["fetch", ..] or ["probe", "strings" or "clouds"] or ["probe", "airports" or "aloft", ..]))
+if (words is not (["fetch", ..] or ["probe", "strings" or "clouds" or "tops"] or ["probe", "airports" or "aloft", ..]))
 {
     return Fail(Usage, 2);
 }
@@ -239,6 +241,9 @@ await using (link)
         {
             case "clouds":
                 await new CloudProbe(session, report, second).RunAsync();
+                break;
+            case "tops":
+                exitCode = await new TopsProbe(session, report, second).RunAsync() ? 0 : 1;
                 break;
             case "strings":
                 await new StringProbe(session, report, second).RunAsync();

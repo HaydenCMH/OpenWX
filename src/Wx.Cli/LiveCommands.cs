@@ -36,7 +36,7 @@ internal sealed class LiveCommands : IDisposable
         var field = new WeatherField(data.Reports, data.Model, now);
         output.WriteLine($"{options.Depiction} at {latitudeDeg:F2}, {longitudeDeg:F2}, {altitudeM / Units.MetresPerFoot:F0} ft, {now:yyyy-MM-dd HH:mm}Z");
         output.WriteLine($"clouds here: {(field.CloudSource(point) is { } report ? $"from {report.RawText}" : "derived from GFS cloud cover, as no METAR within 54 NM reports the sky")}");
-        output.WriteLine("derived everywhere: cloud types and the shape of their tops (P3D sets how high they reach), and visibility beyond a METAR's maximum");
+        output.WriteLine("derived everywhere: cloud types, their tops (from GFS humidity, or for storms from how high surface air would rise), and visibility beyond a METAR's maximum");
         output.WriteLine();
 
         // The engine spreads its calls over time, so step it until it has no more to say.
@@ -46,6 +46,10 @@ internal sealed class LiveCommands : IDisposable
             foreach (var command in commands)
             {
                 output.WriteLine(command is SimCommand.SetObservation c ? c.Text : command);
+                if (command is SimCommand.SetObservation { Clouds: { Count: > 0 } clouds })
+                {
+                    output.WriteLine($"  derived tops: {string.Join(", ", clouds.Select(l => $"{l.Oktas}{l.Type} {l.BaseM / Units.MetresPerFoot:F0}-{l.TopM / Units.MetresPerFoot:F0} ft"))}");
+                }
             }
         }
     }
@@ -54,7 +58,7 @@ internal sealed class LiveCommands : IDisposable
     public async Task RunAsync(Func<Task<ISimLink>> connect, CancellationToken cancellation)
     {
         var (engine, ticks) = (await CreateEngineAsync(), 0);
-        await using var host = new WeatherHost(connect, engine, loader.LoadAsync, TimeProvider.System, Log);
+        await using var host = new WeatherHost(ConnectAsync, engine, loader.LoadAsync, TimeProvider.System, Log);
         output.WriteLine($"Showing live weather as {options.Depiction}. Press Ctrl+C to stop.");
         await host.RunAsync(
             () =>
@@ -70,6 +74,11 @@ internal sealed class LiveCommands : IDisposable
             },
             cancellation);
         output.WriteLine("Stopped. The sim keeps the last weather.");
+
+        // Tops are only estimated for the one sky of volumetric clouds.
+        async Task<ISimLink> ConnectAsync() => options.Depiction == Depiction.SingleField
+            ? new CloudTopLink(await connect(), new SharedMemoryAddOn(), TimeProvider.System)
+            : await connect();
     }
 
     private void Log(string text) => output.WriteLine($"{DateTime.UtcNow:HH:mm:ss}Z {text}");

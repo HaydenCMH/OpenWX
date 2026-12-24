@@ -28,6 +28,7 @@ src/Wx.Sim/      ISimLink, P/Invoke wrapper, FakeSimLink
 src/Wx.App/      Host, scheduler, tray UI
 src/Wx.Cli/      wxctl: fetch | plan | probe | replay
 native/WxBridge/ C++ shim
+native/WxClouds/ Add-on inside P3D that sets cloud tops; no weather decisions in it
 tests/           Unit tests; tests/fixtures/ holds real captured data
 docs/sim-findings.md  What P3D was observed to do (the record of truth on sim behaviour)
 docs/sim-checks.md    Visual checks that need a human at the sim
@@ -43,6 +44,7 @@ Data flow: sources -> `WeatherSnapshot` -> fusion -> `StationPlan` (list of stat
 - `wxctl fetch KSEA EGLL` gets the world's METARs, prints the parse rate and shows the P3D strings for those airports, with GFS winds above them. No sim needed.
 - `wxctl probe strings` needs P3D running with a flight loaded. It injects test strings, reads them back and prints the differences.
 - `wxctl probe clouds --label legacy|volumetric` changes clouds step by step and measures frame gaps. All probes replace the sim's weather and save a report in `out/probe/`.
+- `wxctl probe tops` sets clouds with tops through our add-on inside P3D (`native/WxClouds`) and checks that text and tops arrive and stay. P3D must be restarted after the add-on changes.
 - `wxctl probe airports [ID...]` sets real METARs at the given airports, or the 5 nearest, and compares the read-back. This is M1's sim check.
 - `wxctl probe aloft [ID...] [--lift]` sets METARs with GFS winds above them at the 20 nearest airports, then compares wind at the aircraft with the model. `--lift` takes a parked aircraft up to 39,000 ft in steps and puts it back. This is M2's sim check.
 - `wxctl plan --lat 51.47 --lon -0.45 --alt 35000` prints the exact strings that would be injected, with no sim needed.
@@ -127,6 +129,7 @@ SimConnect has no call that reports which mode is on, so make it a user setting.
 - Interpolate wind as U/V components, never as direction and speed. All winds are true, not magnetic.
 - Surface weather comes from the nearest METARs, winds aloft from GFS, with a blend between about 1,000 and 3,000 ft above ground. Every station takes its upper winds from the same GFS field, so flying between stations shows no step.
 - Where METARs are sparse, such as oceans, add synthetic stations from GFS. IDs are `Q` plus three letters, since no ICAO region uses `Q`. Remove them when out of range.
+- Cloud tops are on by default with volumetric clouds, set by `WxClouds` through the PDK, which the user approved (2026-12-23). `CloudTopLink` falls back to plain SimConnect strings while the add-on is missing, silent or refuses.
 - A METAR does not report cloud tops, icing or turbulence. Derive them from GFS humidity, temperature, CAPE and wind shear, and mark them as derived in `wxctl plan`.
 - Missing is not zero. Unreported values stay null until fusion fills them.
 - Same snapshot, position, time and seed must give the same plan. Pass in clock and random source.
