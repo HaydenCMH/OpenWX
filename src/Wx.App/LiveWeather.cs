@@ -33,10 +33,11 @@ public sealed class LiveWeather : IDisposable
 
     /// <summary>Keeps the sim's weather live until cancelled.</summary>
     /// <param name="onTick">Called once a second.</param>
-    public async Task RunAsync(Func<Task<ISimLink>> connect, Action<string> log, Action<WeatherHost, WeatherEngine> onTick, CancellationToken cancellation)
+    /// <param name="syncTime">Whether to keep the sim's clock on real time, if that can change on the way. Otherwise the options say.</param>
+    public async Task RunAsync(Func<Task<ISimLink>> connect, Action<string> log, Action<WeatherHost, WeatherEngine> onTick, CancellationToken cancellation, Func<bool>? syncTime = null)
     {
         var engine = await CreateEngineAsync().ConfigureAwait(false);
-        await using var host = new WeatherHost(ConnectAsync, engine, loader.LoadAsync, TimeProvider.System, log);
+        await using var host = new WeatherHost(ConnectAsync, engine, loader.LoadAsync, TimeProvider.System, log, syncTime ?? (() => options.SyncTime));
         await host.RunAsync(() => onTick(host, engine), cancellation).ConfigureAwait(false);
 
         // Tops are only estimated for the one sky of volumetric clouds.

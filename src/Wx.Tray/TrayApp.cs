@@ -19,9 +19,9 @@ internal sealed class TrayApp : ApplicationContext
     private bool busy;
     private bool told;
 
-    public TrayApp(Func<Action<WeatherStatus>, Action<string>, CancellationToken, Task> run, Func<Depiction> loadDepiction, Action<Depiction> saveDepiction, Action<string> writeLog)
+    public TrayApp(Func<Action<WeatherStatus>, Action<string>, CancellationToken, Task> run, Func<Depiction> loadDepiction, Action<Depiction> saveDepiction, bool syncTime, Action<bool> saveSyncTime, Action<string> writeLog)
     {
-        window = new StatusWindow(loadDepiction());
+        window = new StatusWindow(loadDepiction(), syncTime);
         _ = window.Handle; // Made now, so that other threads can hand it work.
         this.saveDepiction = saveDepiction;
         log = text =>
@@ -47,6 +47,7 @@ internal sealed class TrayApp : ApplicationContext
         startStop.Click += (_, _) => Do(ToggleAsync);
         window.ToggleAsked += () => Do(ToggleAsync);
         window.DepictionChosen += chosen => Do(() => ChangeDepictionAsync(chosen, loadDepiction));
+        window.SyncTimeChosen += chosen => ChangeSyncTime(chosen, saveSyncTime);
         refresh.Tick += (_, _) => Refresh();
         refresh.Start();
         log("Started.");
@@ -141,6 +142,20 @@ internal sealed class TrayApp : ApplicationContext
         {
             await runner.StopAsync();
             runner.Start();
+        }
+    }
+
+    private void ChangeSyncTime(bool chosen, Action<bool> save)
+    {
+        try
+        {
+            save(chosen);
+            log(chosen ? "Keeping P3D's clock on real time." : "Leaving P3D's clock alone.");
+        }
+        catch (Exception exception) when (exception is System.Text.Json.JsonException or IOException or UnauthorizedAccessException)
+        {
+            log($"The setting was not saved: {exception.Message}");
+            window.ShowSyncTime(!chosen);
         }
     }
 

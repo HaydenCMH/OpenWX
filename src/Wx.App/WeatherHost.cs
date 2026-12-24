@@ -10,7 +10,8 @@ namespace Wx.App;
 /// </summary>
 /// <param name="connect">Throws <see cref="SimDisconnectedException"/> while there is no sim.</param>
 /// <param name="load">Gets the newest data. Called again and again, off the engine's thread.</param>
-public sealed class WeatherHost(Func<Task<ISimLink>> connect, WeatherEngine engine, Func<CancellationToken, Task<WeatherData>> load, TimeProvider clock, Action<string> log)
+/// <param name="syncTime">Whether to keep the sim's clock on real time. Asked every second, so it can change at any time.</param>
+public sealed class WeatherHost(Func<Task<ISimLink>> connect, WeatherEngine engine, Func<CancellationToken, Task<WeatherData>> load, TimeProvider clock, Action<string> log, Func<bool>? syncTime = null)
     : IAsyncDisposable
 {
     private static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(1);
@@ -20,6 +21,7 @@ public sealed class WeatherHost(Func<Task<ISimLink>> connect, WeatherEngine engi
     private static readonly TimeSpan Forgotten = TimeSpan.FromSeconds(5);
 
     private readonly CancellationTokenSource stopLoading = new();
+    private readonly ClockSync clockSync = new();
     private ISimLink? link;
     private Task<WeatherData>? loading;
     private bool waiting;
@@ -114,6 +116,8 @@ public sealed class WeatherHost(Func<Task<ISimLink>> connect, WeatherEngine engi
                 {
                     await link.SendAsync(command).WaitAsync(cancellation).ConfigureAwait(false);
                 }
+
+                await SyncTimeAsync(link, Aircraft.SimRate, cancellation).ConfigureAwait(false);
             }
         }
         catch (SimDisconnectedException)
@@ -150,6 +154,7 @@ public sealed class WeatherHost(Func<Task<ISimLink>> connect, WeatherEngine engi
         {
             link = await connect().WaitAsync(cancellation).ConfigureAwait(false);
             engine.Restart();
+            clockSync.Restart();
             waiting = false;
             log("Connected to Prepar3D.");
         }
@@ -164,6 +169,26 @@ public sealed class WeatherHost(Func<Task<ISimLink>> connect, WeatherEngine engi
         }
     }
 
+    private async Task SyncTimeAsync(ISimLink sim, double simRate, CancellationToken cancellation)
+    {
+        if (syncTime?.Invoke() != true)
+        {
+            clockSync.Restart();
+            return;
+        }
+
+        var hadGivenUp = clockSync.GaveUp;
+        if (clockSync.Step(clock.GetUtcNow(), simRate) is { } set)
+        {
+            await sim.SendAsync(set).WaitAsync(cancellation).ConfigureAwait(false);
+            log($"Set the sim's clock from {set.From:yyyy-MM-dd HH:mm:ss}Z to {set.To:yyyy-MM-dd HH:mm}Z.");
+        }
+        else if (clockSync.GaveUp && !hadGivenUp)
+        {
+            log("The sim's clock does not stay on real time, so we leave it alone until the next flight is loaded.");
+        }
+    }
+
     private async Task LoseSimAsync()
     {
         log("The sim has closed.");
@@ -174,6 +199,7 @@ public sealed class WeatherHost(Func<Task<ISimLink>> connect, WeatherEngine engi
     private void Handle(SimMessage message)
     {
         engine.Handle(message);
+        clockSync.Handle(message);
         switch (message)
         {
             case AircraftState state:

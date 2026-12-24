@@ -40,6 +40,9 @@ public sealed record EngineOptions
     /// <summary>With one sky for everything, the least time between the small steps in which it changes.</summary>
     public TimeSpan CloudInterval { get; init; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>Keeps the sim's clock on real time, so that it is the real local time wherever the aircraft is.</summary>
+    public bool SyncTime { get; init; }
+
     public RateLimits Limits { get; init; } = new();
 
     /// <summary>Reads config.json if there is one, else uses the defaults.</summary>

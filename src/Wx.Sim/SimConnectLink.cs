@@ -28,8 +28,15 @@ public sealed class SimConnectLink : ISimLink
     private const uint InitialPositionId = 2;
     private const uint ParkingBrakeEventId = 9;
     private const uint FirstFreezeEventId = 10;
+    private const uint TimeId = 3;
+    private const uint FirstClockEventId = 20;
 
     private static readonly string[] FreezeEvents = ["FREEZE_LATITUDE_LONGITUDE_SET", "FREEZE_ALTITUDE_SET", "FREEZE_ATTITUDE_SET"];
+
+    private static readonly string[] ClockEvents = ["ZULU_YEAR_SET", "ZULU_DAY_SET", "ZULU_HOURS_SET", "ZULU_MINUTES_SET", "CLOCK_SECONDS_ZERO"];
+
+    // Asked for apart from the rest, so that trouble with one cannot spoil the other.
+    private static readonly (string Name, string Unit)[] TimeVariables = [("ZULU YEAR", "number"), ("ZULU DAY OF YEAR", "number"), ("ZULU TIME", "seconds")];
 
     private static readonly (string Name, string Unit)[] UserVariables =
     [
@@ -162,6 +169,16 @@ public sealed class SimConnectLink : ISimLink
             Check(NativeMethods.WxDefineDouble(handle, UserStateId, name, unit));
         }
 
+        foreach (var (name, unit) in TimeVariables)
+        {
+            Check(NativeMethods.WxDefineDouble(handle, TimeId, name, unit));
+        }
+
+        for (var i = 0; i < ClockEvents.Length; i++)
+        {
+            Check(NativeMethods.WxMapEvent(handle, FirstClockEventId + (uint)i, ClockEvents[i]));
+        }
+
         Check(NativeMethods.WxDefineInitialPosition(handle, InitialPositionId));
         Check(NativeMethods.WxMapEvent(handle, ParkingBrakeEventId, "PARKING_BRAKES"));
         for (var i = 0; i < FreezeEvents.Length; i++)
@@ -170,6 +187,7 @@ public sealed class SimConnectLink : ISimLink
         }
 
         Check(NativeMethods.WxRequestUserDataEverySecond(handle, UserStateId, UserStateId));
+        Check(NativeMethods.WxRequestUserDataEverySecond(handle, TimeId, TimeId));
         Check(NativeMethods.WxSubscribeSystemEvent(handle, WeatherModeEventId, "WeatherModeChanged"));
         Check(NativeMethods.WxSubscribeSystemEvent(handle, PauseEventId, "Pause"));
         Check(NativeMethods.WxSubscribeSystemEvent(handle, SimEventId, "Sim"));
@@ -211,6 +229,10 @@ public sealed class SimConnectLink : ISimLink
         SimCommand.ToggleParkingBrake => NativeMethods.WxSendUserEvent(handle, ParkingBrakeEventId, 0),
         SimCommand.MoveAircraft c => NativeMethods.WxSetInitialPosition(
             handle, InitialPositionId, c.LatitudeDeg, c.LongitudeDeg, c.AltitudeM / Units.MetresPerFoot, Units.RadiansToDegrees(c.HeadingTrueRad), c.OnGround ? 1u : 0u),
+        SimCommand.SetClock c => c.Events()
+            .Select(e => NativeMethods.WxSendUserEvent(handle, FirstClockEventId + (uint)Array.IndexOf(ClockEvents, e.Name), e.Value))
+            .DefaultIfEmpty(0)
+            .Min(),
         SimCommand.ShowText c => NativeMethods.WxShowText(handle, (float)c.Seconds, c.Text),
         SimCommand.SubscribeFrames => NativeMethods.WxSubscribeSystemEvent(handle, FrameEventId, "Frame"),
         _ => throw new ArgumentOutOfRangeException(nameof(command), command, "Unknown command"),
@@ -258,7 +280,15 @@ public sealed class SimConnectLink : ISimLink
                 case NativeMessageKind.Observation:
                     messages.Writer.TryWrite(new ObservationReceived(native.Id, Text(native)));
                     break;
-                case NativeMessageKind.UserData when native.DoubleCount == UserVariables.Length:
+                case NativeMessageKind.UserData when native.Id == TimeId && native.DoubleCount == TimeVariables.Length:
+                    var time = Doubles(native);
+                    if (SimTime.From(time[0], time[1], time[2]) is { } simTime)
+                    {
+                        messages.Writer.TryWrite(simTime);
+                    }
+
+                    break;
+                case NativeMessageKind.UserData when native.Id == UserStateId && native.DoubleCount == UserVariables.Length:
                     messages.Writer.TryWrite(ToAircraftState(native));
                     break;
             }
@@ -287,11 +317,17 @@ public sealed class SimConnectLink : ISimLink
 
     private static unsafe string Text(in NativeMessage native) => Encoding.Latin1.GetString(native.Text, (int)native.TextLength);
 
-    private static unsafe AircraftState ToAircraftState(in NativeMessage native)
+    private static unsafe double[] Doubles(in NativeMessage native)
     {
-        var values = new double[UserVariables.Length];
+        var values = new double[native.DoubleCount];
         new ReadOnlySpan<byte>(native.Doubles, values.Length * sizeof(double))
             .CopyTo(System.Runtime.InteropServices.MemoryMarshal.AsBytes(values.AsSpan()));
+        return values;
+    }
+
+    private static AircraftState ToAircraftState(in NativeMessage native)
+    {
+        var values = Doubles(native);
         return new AircraftState(
             values[0],
             values[1],

@@ -8,10 +8,15 @@ namespace Wx.App;
 public static class ConfigFile
 {
     /// <exception cref="JsonException">The file is not valid, and was left as it is.</exception>
-    public static void SaveDepiction(string path, Depiction depiction)
+    public static void SaveDepiction(string path, Depiction depiction) => Save(path, nameof(EngineOptions.Depiction), depiction.ToString());
+
+    /// <exception cref="JsonException">The file is not valid, and was left as it is.</exception>
+    public static void SaveSyncTime(string path, bool syncTime) => Save(path, nameof(EngineOptions.SyncTime), syncTime);
+
+    private static void Save(string path, string name, JsonNode value)
     {
         var root = File.Exists(path) ? JsonNode.Parse(File.ReadAllText(path)) as JsonObject ?? throw new JsonException($"{path} does not hold settings.") : [];
-        root[nameof(EngineOptions.Depiction)] = depiction.ToString();
+        root[name] = value;
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var fresh = path + ".new";
         File.WriteAllText(fresh, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));

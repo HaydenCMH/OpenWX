@@ -11,6 +11,9 @@ internal static class Program
     private const string AppLockName = @"Local\P3DLiveWeather.App";
     private const string ShowName = @"Local\P3DLiveWeather.Show";
 
+    // Read by the weather's thread every second, so that a change needs no new start.
+    private static volatile bool syncTime;
+
     private static string ConfigPath => Path.Combine(SourceOptions.DefaultDirectory, "config.json");
 
     /// <summary>One file is both the app and its setup. Setup puts WxBridge.dll beside the app, so without that this is setup.</summary>
@@ -39,7 +42,8 @@ internal static class Program
         }
 
         var log = new LogFile(Path.Combine(SourceOptions.DefaultDirectory, "live.log"), TimeProvider.System);
-        using var app = new TrayApp(RunAsync, LoadDepiction, d => ConfigFile.SaveDepiction(ConfigPath, d), log.Write);
+        syncTime = LoadOptions().SyncTime;
+        using var app = new TrayApp(RunAsync, () => LoadOptions().Depiction, d => ConfigFile.SaveDepiction(ConfigPath, d), syncTime, SaveSyncTime, log.Write);
         var waiting = ThreadPool.RegisterWaitForSingleObject(show, (_, _) => app.ShowWindow(), null, Timeout.Infinite, executeOnlyOnce: false);
         Application.Run(app);
         waiting.Unregister(null);
@@ -48,20 +52,26 @@ internal static class Program
         {
             using var sending = OnlyOne.TryTake(LiveWeather.LockName) ?? throw new InvalidOperationException("wxctl is already sending live weather. Stop it, and this app takes over.");
             using var weather = new LiveWeather(SourceOptions.Load(ConfigPath), EngineOptions.Load(ConfigPath));
-            await weather.RunAsync(async () => await SimConnectLink.ConnectAsync("P3D Live Weather"), say, (host, engine) => report(WeatherStatus.Of(host, engine)), stop);
+            await weather.RunAsync(async () => await SimConnectLink.ConnectAsync("P3D Live Weather"), say, (host, engine) => report(WeatherStatus.Of(host, engine)), stop, () => syncTime);
         }
     }
 
-    private static Depiction LoadDepiction()
+    private static void SaveSyncTime(bool wanted)
+    {
+        ConfigFile.SaveSyncTime(ConfigPath, wanted);
+        syncTime = wanted;
+    }
+
+    private static EngineOptions LoadOptions()
     {
         try
         {
-            return EngineOptions.Load(ConfigPath).Depiction;
+            return EngineOptions.Load(ConfigPath);
         }
         catch (Exception exception) when (exception is System.Text.Json.JsonException or IOException)
         {
             // Starting the weather fails for the same reason, and says so.
-            return new EngineOptions().Depiction;
+            return new EngineOptions();
         }
     }
 

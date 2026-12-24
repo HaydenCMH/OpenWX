@@ -144,6 +144,9 @@ public sealed class TrayTests : IDisposable
         File.WriteAllText(path, """{ "MaxStations": 12, "Mine": [1], "Depiction": "StationGrid" }""");
         ConfigFile.SaveDepiction(path, Depiction.SingleField);
         Assert.Equal((12, Depiction.SingleField), (EngineOptions.Load(path).MaxStations, EngineOptions.Load(path).Depiction));
+        Assert.False(EngineOptions.Load(path).SyncTime); // Off unless asked for.
+        ConfigFile.SaveSyncTime(path, true);
+        Assert.Equal((true, Depiction.SingleField), (EngineOptions.Load(path).SyncTime, EngineOptions.Load(path).Depiction));
         Assert.Contains("\"Mine\"", File.ReadAllText(path), StringComparison.Ordinal);
 
         File.WriteAllText(path, "{ broken");
@@ -255,7 +258,7 @@ public sealed class TrayTests : IDisposable
         {
             try
             {
-                using var window = new StatusWindow(Depiction.StationGrid) { TopLevel = false };
+                using var window = new StatusWindow(Depiction.StationGrid, syncTime: false) { TopLevel = false };
                 var chosen = new List<Depiction>();
                 window.DepictionChosen += chosen.Add;
                 window.Visible = true;
@@ -297,6 +300,12 @@ public sealed class TrayTests : IDisposable
                 Assert.Contains("Volumetric: one sky, with all cloud layers", texts);
                 Assert.Equal(["Volumetric: one sky, with all cloud layers"], All(window).OfType<System.Windows.Forms.RadioButton>().Where(b => b.Checked).Select(b => b.Text));
                 All(window).OfType<System.Windows.Forms.RadioButton>().Single(b => !b.Checked).Checked = true;
+                var synced = new List<bool>();
+                window.SyncTimeChosen += synced.Add;
+                window.ShowSyncTime(true);
+                Assert.Empty(synced);
+                All(window).OfType<System.Windows.Forms.CheckBox>().Single().Checked = false;
+                Assert.Equal([false], synced);
                 Assert.Equal([Depiction.StationGrid], chosen); // Told once, not once for each of the two.
             }
             catch (Exception exception)

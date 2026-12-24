@@ -145,6 +145,10 @@ SimConnect does not report which clouds are on, so the user sets `Depiction` in 
 - `SingleField` (the default): one weather state that follows the aircraft, in global mode. For volumetric clouds, which show one sky everywhere. All reported layers, with tops, through the add-on. The sky is a blend of the METARs around (`SkyBlend`), or the airport's own when low and near one. It changes one okta a layer at a time, at most every 30 s (`SkySteps`), because any change shows from horizon to horizon.
 - `StationGrid`: many stations in custom mode. For legacy clouds, with or without Enhanced Atmospherics. No tops yet.
 
+### The sim's clock
+
+`SyncTime` in config.json, off by default, keeps the sim on real time (`ClockSync`). We set UTC only, with the `ZULU_*_SET` events, and P3D works out the local time. It corrects a difference of 30 s or more, and seldom, as P3D may redraw for a new time. It waits while the sim is paused, in a menu or not at normal speed, and gives up until the next flight if the clock does not follow. Not seen in P3D yet: M5-7 in `docs/sim-checks.md`.
+
 ## Engine rules
 
 - Internal units are SI: metres, m/s, kelvin, pascals, radians, UTC. Convert only when parsing and encoding, and put the unit in the name (`altitudeM`, `windMps`).
