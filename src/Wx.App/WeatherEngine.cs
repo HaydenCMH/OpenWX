@@ -13,7 +13,6 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
     private const double WorthSendingNear = 0.5;
     private const double WorthSendingFar = 2;
 
-    private const double NearCopyShiftM = 100 * Units.MetresPerFoot;
     private const double JumpM = 10_000;
     private const double FastestAircraftMps = 700;
 
@@ -44,6 +43,7 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
     private bool settling;
     private bool topsAreOurs;
     private bool redrawClouds;
+    private int places = VolumetricLayers.FewestPlaces;
     private DateTimeOffset? settledUtc;
     private DateTimeOffset steppedUtc;
     private DateTimeOffset plannedUtc;
@@ -193,8 +193,8 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
 
         var column = station.Follows ? air!.Rebase(station.Site.ElevationM) : station.Weather;
         var newClouds = old is null || (redrawClouds && station.Weather.Clouds.Count > 0) || !old.Column.Clouds.SequenceEqual(station.Weather.Clouds);
-        var nearCopy = newClouds && strategy.CloudsNeedNearCopy && old?.IsNearCopy != true;
-        column = column with { Clouds = nearCopy ? NearCopy(station.Weather.Clouds) : station.Weather.Clouds };
+        var nearCopy = newClouds && strategy.AreVolumetric && old?.IsNearCopy != true;
+        column = column with { Clouds = nearCopy ? VolumetricLayers.NearCopy(station.Weather.Clouds) : station.Weather.Clouds, HazeTopM = station.Weather.HazeTopM };
         if (!newClouds)
         {
             var apart = ColumnSmoother.SecondsApart(old!.Column, column, options.Limits);
@@ -204,8 +204,8 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
             }
         }
 
-        var text = encoder.Encode(column.ToObservation(id));
-        if (text == old?.Text)
+        var text = encoder.Encode((column with { Clouds = strategy.ForText(column.Clouds) }).ToObservation(id));
+        if (text == old?.Text && !newClouds)
         {
             return;
         }
@@ -217,14 +217,21 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
         }
 
         redrawClouds = false;
-        commands.Add(new SimCommand.SetObservation(strategy.CloudMergeSeconds, text, column.Clouds.All(c => c.TopM is not null) ? column.Clouds : []));
+        commands.Add(new SimCommand.SetObservation(strategy.CloudMergeSeconds, text, ForAddOn(column.Clouds, nearCopy)));
         sent[id] = new Sent(column, text, now, nearCopy);
     }
 
-    /// <summary>A sky that differs from the real one just enough for P3D to notice.</summary>
-    private static CloudLayer[] NearCopy(IReadOnlyList<CloudLayer> clouds) => clouds.Count == 0
-        ? [new CloudLayer(CloudType.CI, 1, 39_000 * Units.MetresPerFoot, TopM: 41_000 * Units.MetresPerFoot)]
-        : [clouds[0] with { BaseM = clouds[0].BaseM + NearCopyShiftM, TopM = clouds[0].TopM + NearCopyShiftM }, .. clouds.Skip(1)];
+    /// <summary>All layers with their tops, or none if this is not for our add-on. A clear sky needs no add-on.</summary>
+    private IReadOnlyList<CloudLayer> ForAddOn(IReadOnlyList<CloudLayer> clouds, bool nearCopy)
+    {
+        if (!strategy.AreVolumetric || clouds.Count == 0)
+        {
+            return [];
+        }
+
+        places = Math.Max(places, clouds.Count);
+        return VolumetricLayers.Fill(clouds, places, nearCopy);
+    }
 
     private sealed record Sent(WeatherColumn Column, string Text, DateTimeOffset TimeUtc, bool IsNearCopy);
 }

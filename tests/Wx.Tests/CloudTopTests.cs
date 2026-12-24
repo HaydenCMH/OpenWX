@@ -33,7 +33,9 @@ public class CloudTopTests
     [InlineData("8ST 1000 R", 1200, "1000-2500")] // Rain needs some depth.
     [InlineData("8ST 1000", 14000, "1000-10000")]
     [InlineData("2CU 1000", 14000, "1000-5000")]
-    [InlineData("4CU 1000, 8ST 2000", 2500, "1000-2500")] // They touch, so one layer has to show both.
+    [InlineData("4CU 1000, 8ST 2000", 2500, "1000-1970, 2000-2500")] // They may not overlap.
+    [InlineData("8ST 2000, 4CU 1000", 2500, "1000-1970, 2000-2500")]
+    [InlineData("4CU 1000, 8ST 1050", 2500, "1000-2500")] // As good as one layer.
     [InlineData("4CU 1000, 8ST 6000", 1500, "1000-1600, 6000-6300")]
     public void LayersEndWhereTheAirTurnsDry(string clouds, double moistToM, string expected) =>
         Assert.Equal(expected, Show(CloudTops.Add(Layers(clouds), Air(moistToM, 6.5), 0)));
@@ -51,10 +53,12 @@ public class CloudTopTests
         Assert.Equal(0, CloudTops.StormTopM(winter, 0));
         Assert.Equal("1000-7000", Show(CloudTops.Add(Layers("4CB 1000 R"), winter, 0)));
 
-        // It stands on a deck below it, without overlap.
-        var both = CloudTops.Add(Layers("8ST 1000 R, 2CB 1200 R"), summer, 0);
-        Assert.Equal([CloudType.ST, CloudType.CB], both.Select(c => c.Type));
-        Assert.True(both[0].TopM < both[1].BaseM && both[1].BaseM < both[1].TopM);
+        // It grows through the deck above it, without overlap.
+        var through = CloudTops.Add(Layers("2CB 1000 R, 8ST 2000 R"), summer, 0);
+        Assert.Equal([CloudType.CB, CloudType.ST, CloudType.CB], through.Select(c => c.Type));
+        Assert.Equal(storm.TopM, through[2].TopM);
+        Assert.All(through.Zip(through.Skip(1)), p => Assert.True(p.First.TopM < p.Second.BaseM));
+        Assert.All(through, c => Assert.True(c.BaseM < c.TopM));
     }
 
     [Fact]
@@ -129,6 +133,62 @@ public class CloudTopTests
 
         List<SimCommand.SetObservation> Run(int from, int seconds) =>
             [.. Enumerable.Range(from, seconds).SelectMany(s => engine.Step(now.AddSeconds(s), Here)).OfType<SimCommand.SetObservation>()];
+    }
+
+    /// <summary>What P3D needs to draw them all, as seen at KMIE: every layer moves, and no old place is left empty.</summary>
+    [Fact]
+    public void EveryLayerIsSentAndOldOnesAreOverwritten()
+    {
+        var options = new EngineOptions();
+        var engine = new WeatherEngine(options, new SingleField(options));
+        var world = GribTests.State(GribTests.Sample009);
+        var now = new DateTimeOffset(2026, 12, 23, 21, 0, 0, TimeSpan.Zero);
+        var sent = Fly("FEW015 SCT044 OVC055", 0);
+        var (near, real) = (sent[0], sent[1]);
+
+        // Bases above sea level, the airport being at 200 m.
+        Assert.Equal([657, 1541, 1876], real.Clouds.Take(3).Select(c => (int)Math.Round(c.BaseM)));
+        Assert.Equal(VolumetricLayers.FewestPlaces, real.Clouds.Count);
+        Assert.All(near.Clouds.Zip(real.Clouds), p => Assert.Equal(30.48, p.First.BaseM - p.Second.BaseM, 6));
+        Assert.All(near.Clouds.Zip(real.Clouds), p => Assert.Equal(30.48, p.First.TopM!.Value - p.Second.TopM!.Value, 6));
+        Assert.All(sent, c => Assert.All(c.Clouds.Zip(c.Clouds.Skip(1)), p => Assert.True(p.First.TopM < p.Second.BaseM)));
+
+        // Without our add-on it is the ceiling only, as before.
+        Assert.Contains("8ST062", real.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("CU0", real.Text, StringComparison.Ordinal);
+
+        // A single layer later on takes as many places.
+        var few = Fly("FEW015", 1200)[^1];
+        Assert.Equal(VolumetricLayers.FewestPlaces, few.Clouds.Count);
+        Assert.All(few.Clouds.Skip(1), c => Assert.True(c.BaseM >= VolumetricLayers.FillerBaseM));
+
+        // More layers than places, after which the number never drops.
+        Assert.Equal(5, Fly("FEW010 FEW020 SCT040 BKN060 OVC090", 2400)[^1].Clouds.Count);
+        Assert.Equal(5, Fly("FEW015", 3600)[^1].Clouds.Count);
+
+        List<SimCommand.SetObservation> Fly(string clouds, int from)
+        {
+            var text = $"METAR KAAA 232100Z 00000KT 10SM {clouds} 20/10 A2980";
+            engine.Update([new SurfaceReport(MetarParser.Parse(text).Metar, GeoPoint.FromDegrees(32.9, -97), 200, now, text)], new ModelAtmosphere(world, world));
+            return [.. Enumerable.Range(from, 10).SelectMany(s => engine.Step(now.AddSeconds(s), Here)).OfType<SimCommand.SetObservation>()];
+        }
+    }
+
+    [Theory]
+    [InlineData("OVC055", null)] // The haze ends at the cloud by itself.
+    [InlineData("BKN250", "&D5000")] // 3,000 m above the ground is 3,200 m, which is rounded up to 3,500, and P3D starts 1,500 m below the sea.
+    [InlineData("CLR", null)]
+    public void HazeDoesNotReachHighClouds(string clouds, string? depth)
+    {
+        var options = new EngineOptions();
+        var world = GribTests.State(GribTests.Sample009);
+        var now = new DateTimeOffset(2026, 12, 23, 21, 0, 0, TimeSpan.Zero);
+        var text = $"METAR KAAA 232100Z 00000KT 10SM {clouds} 20/10 A2980";
+        var engine = new WeatherEngine(options, new SingleField(options));
+        engine.Update([new SurfaceReport(MetarParser.Parse(text).Metar, GeoPoint.FromDegrees(32.9, -97), 200, now, text)], new ModelAtmosphere(world, world));
+        var last = Enumerable.Range(0, 10).SelectMany(s => engine.Step(now.AddSeconds(s), Here)).OfType<SimCommand.SetObservation>().Last().Text;
+        var visibility = last.Split(' ').Single(w => w.Contains("KM", StringComparison.Ordinal) || w.Contains("NDV", StringComparison.Ordinal));
+        Assert.Equal(depth ?? "", visibility.Contains('&') ? visibility[visibility.IndexOf('&')..] : "");
     }
 
     /// <summary>The offsets are those of native/WxClouds/CloudLink.h, counted by hand, and the numbers those of the SDK.</summary>

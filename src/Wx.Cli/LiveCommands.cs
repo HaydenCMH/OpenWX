@@ -48,7 +48,7 @@ internal sealed class LiveCommands : IDisposable
                 output.WriteLine(command is SimCommand.SetObservation c ? c.Text : command);
                 if (command is SimCommand.SetObservation { Clouds: { Count: > 0 } clouds })
                 {
-                    output.WriteLine($"  derived tops: {string.Join(", ", clouds.Select(l => $"{l.Oktas}{l.Type} {l.BaseM / Units.MetresPerFoot:F0}-{l.TopM / Units.MetresPerFoot:F0} ft"))}");
+                    output.WriteLine($"  layers for our add-on, with derived tops: {string.Join(", ", clouds.Where(l => l.BaseM < VolumetricLayers.FillerBaseM).Select(l => $"{l.Oktas}{l.Type} {l.BaseM / Units.MetresPerFoot:F0}-{l.TopM / Units.MetresPerFoot:F0} ft"))}");
                 }
             }
         }

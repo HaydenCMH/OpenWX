@@ -23,9 +23,8 @@ public static class CloudTops
     private const double ThinnestStormM = 6000;
     private const double HighestStormM = 16_500;
 
-    // Layers nearer than this look like one deck.
-    private const double SameDeckM = 300;
-    private const double GapBelowStormM = 30;
+    private const double SameLayerM = 60;
+    private const double GapM = 30;
     private const double LeastStormAboveDeckM = 1500;
 
     private const double GravityMps2 = 9.80665;
@@ -35,37 +34,48 @@ public static class CloudTops
     private const double WaterToAir = 0.622;
 
     /// <summary>
-    /// Gives each layer a top, and joins layers that touch into the lower one: P3D draws only the lowest,
-    /// so that one has to be as deep as the whole deck.
+    /// Gives each layer a top. Layers may not overlap, so each ends below the next. A storm goes on above the layers
+    /// it grows through, as a second storm layer.
     /// </summary>
-    /// <param name="clouds">Lowest first.</param>
     /// <param name="groundM">Where the air that feeds a storm comes from.</param>
     public static IReadOnlyList<CloudLayer> Add(IReadOnlyList<CloudLayer> clouds, AtmosphereProfile profile, double groundM)
     {
         var layers = new List<CloudLayer>();
-        foreach (var cloud in clouds)
+        foreach (var cloud in clouds.OrderBy(c => c.BaseM))
         {
-            var layer = cloud with { TopM = TopM(cloud, profile, groundM) };
-            if (layers.Count == 0 || layers[^1].TopM + SameDeckM < layer.BaseM)
+            if (layers.Count > 0 && cloud.BaseM - layers[^1].BaseM < SameLayerM)
             {
-                layers.Add(layer);
-            }
-            else if (layer.Type == CloudType.CB && layers[^1].Type != CloudType.CB)
-            {
-                // A storm stays a layer of its own, or there would be no thunder. It stands on the deck, as layers may not overlap.
-                var deck = layers[^1];
-                var topM = Math.Max(layer.TopM!.Value, deck.BaseM + GapBelowStormM + LeastStormAboveDeckM + ThinnestRainM);
-                var deckTopM = Math.Min(deck.TopM!.Value, topM - LeastStormAboveDeckM - GapBelowStormM);
-                layers[^1] = deck with { TopM = deckTopM };
-                layers.Add(layer with { BaseM = deckTopM + GapBelowStormM, TopM = topM });
+                layers[^1] = Join(layers[^1], cloud);
             }
             else
             {
-                layers[^1] = layers[^1] with { TopM = Math.Max(layers[^1].TopM!.Value, layer.TopM!.Value) };
+                layers.Add(cloud);
             }
         }
 
+        layers = [.. layers.Select(c => c with { TopM = TopM(c, profile, groundM) })];
+        var stormAt = layers.FindIndex(c => c.Type == CloudType.CB);
+        var stormTopM = stormAt < 0 ? 0 : layers[stormAt].TopM!.Value;
+        for (var i = 0; i < layers.Count - 1; i++)
+        {
+            layers[i] = layers[i] with { TopM = Math.Min(layers[i].TopM!.Value, layers[i + 1].BaseM - GapM) };
+        }
+
+        // The first layer above the storm's own is where it was cut.
+        var last = layers.FindLastIndex(c => c.BaseM < stormTopM);
+        if (stormAt >= 0 && last > stormAt && layers[last].Type != CloudType.CB && stormTopM - layers[last].TopM > LeastStormAboveDeckM)
+        {
+            layers.Insert(last + 1, layers[stormAt] with { BaseM = layers[last].TopM!.Value + GapM, TopM = stormTopM });
+        }
+
         return layers;
+    }
+
+    private static CloudLayer Join(CloudLayer low, CloudLayer high)
+    {
+        var kind = high.Type == CloudType.CB || (low.Type != CloudType.CB && high.Oktas > low.Oktas) ? high : low;
+        var wet = low.PrecipitationType != PrecipitationType.None ? low : high;
+        return kind with { BaseM = low.BaseM, Oktas = Math.Max(low.Oktas, high.Oktas), PrecipitationType = wet.PrecipitationType, PrecipitationRate = wet.PrecipitationRate };
     }
 
     private static double TopM(CloudLayer cloud, AtmosphereProfile profile, double groundM)

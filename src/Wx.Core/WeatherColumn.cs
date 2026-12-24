@@ -9,6 +9,9 @@ public sealed record WeatherColumn
     /// <summary>P3D holds the surface wind up to here above the station, then goes linearly to the first layer.</summary>
     public const double SurfaceLayerM = 304;
 
+    // P3D puts the bottom of the haze this far below the station, whatever we ask, and counts its depth from there.
+    private const double HazeStartsBelowM = 1500;
+
     // Layers this close above the surface layer would only add a kink.
     private const double SmallestStepM = 100;
 
@@ -37,6 +40,9 @@ public sealed record WeatherColumn
 
     /// <summary>Lowest first, with bases above <see cref="BaseM"/>. Empty means clear.</summary>
     public IReadOnlyList<CloudLayer> Clouds { get; init; } = [];
+
+    /// <summary>P3D fills the air with haze up to the lowest cloud. If that is higher than this, the haze ends here. Null leaves it to P3D.</summary>
+    public double? HazeTopM { get; init; }
 
     /// <summary>One for each of <see cref="LevelsM"/>.</summary>
     public required IReadOnlyList<AirLevel> Levels { get; init; }
@@ -92,7 +98,7 @@ public sealed record WeatherColumn
         {
             SurfaceWind = new SurfaceWind(SurfaceWind, GustExcessMps > 0 ? SurfaceWind.SpeedMps + GustExcessMps : null),
             TurbulentWinds = [.. used.Select(l => new TurbulentWindLayer(l.AltitudeM - BaseM, l.Wind, Turbulence.None, WindShear.Gradual))],
-            Visibility = [new VisibilityLayer(VisibilityM)],
+            Visibility = [new VisibilityLayer(VisibilityM, DepthM: HazeDepthM)],
             Clouds = Clouds,
             SkyClear = Clouds.Count == 0,
             Temperatures =
@@ -103,6 +109,8 @@ public sealed record WeatherColumn
             PressurePa = PressurePa,
         };
     }
+
+    private double? HazeDepthM => HazeTopM is { } topM && Clouds.Count > 0 && Clouds.Min(c => c.BaseM) + BaseM > topM ? topM - BaseM + HazeStartsBelowM : null;
 
     private IEnumerable<AirLevel> Used() => Levels.Where(l => l.AltitudeM > BaseM + SurfaceLayerM + SmallestStepM);
 }

@@ -48,7 +48,36 @@ internal sealed class TopsProbe(ProbeSession session, ProbeReport report, TimeSp
         Check("wind of the text arrived", text?.Contains("20015KT", StringComparison.Ordinal) == true);
         Check("pressure at the aircraft", Math.Abs(session.Aircraft.SeaLevelPressurePa - (29.5 * Units.PascalsPerInchHg)) < 50);
 
+        report.Heading("Several layers");
+        CloudLayer[] sky =
+        [
+            new(CloudType.CU, 2, 2400 * Foot, TopM: 4400 * Foot), new(CloudType.CU, 4, 5300 * Foot, TopM: 6300 * Foot),
+            new(CloudType.ST, 8, 6400 * Foot, TopM: 11_400 * Foot),
+        ];
+        var full = VolumetricLayers.Fill(sky, VolumetricLayers.MostPlaces, nearCopy: false);
+        Check("accepts 3 layers and 5 fillers, with only the ceiling in the text", await addOn.SetAsync(Text(15, clouds: [sky[2]]), full));
+        await Task.Delay(second * 2);
+        addOn.Ask();
+        await Task.Delay(second);
+        report.Line($"P3D's clouds after 2 s: {string.Join(", ", addOn.Layers.Select(l => $"{l.Oktas} oktas {l.BaseM / Foot:F0}-{l.TopM / Foot:F0} ft"))}");
+        Check("all are there", addOn.Layers.Count == full.Count && addOn.Layers.Zip(full).All(p => Math.Abs(p.First.BaseM - p.Second.BaseM) < 10 && Math.Abs(p.First.TopM - p.Second.TopM!.Value) < 10));
+
+        report.Heading("Haze under high cloud");
+        CloudLayer[] high = [new(CloudType.CI, 6, 30_000 * Foot, TopM: 32_000 * Foot)];
+        foreach (double? depthM in new double?[] { null, 5000 })
+        {
+            Check($"accepts a depth of {depthM?.ToString("F0") ?? "nothing"}", await addOn.SetAsync(Text(15, clouds: high, hazeDepthM: depthM), VolumetricLayers.Fill(high, 8, nearCopy: false)));
+            await Task.Delay(second);
+            var haze = await session.ReadAsync(id => new SimCommand.RequestStation(id, SingleField.StationId));
+            report.Line($"SimConnect reads: {haze ?? "no answer"}");
+            if (depthM is not null)
+            {
+                Check("P3D keeps our depth", haze?.Contains("&D5000", StringComparison.Ordinal) == true);
+            }
+        }
+
         report.Heading("Wind changing every second");
+        await addOn.SetAsync(Text(15, 100 * Foot), Clouds(100 * Foot));
         var start = Stopwatch.GetTimestamp();
         var accepted = 0;
         for (var i = 1; i <= WindChanges; i++)
@@ -68,11 +97,11 @@ internal sealed class TopsProbe(ProbeSession session, ProbeReport report, TimeSp
 
     private static CloudLayer[] Clouds(double upM = 0) => [new CloudLayer(CloudType.CU, 2, BaseM + upM, TopM: TopM + upM)];
 
-    private string Text(int windKt, double upM = 0) => encoder.Encode(new SimObservation(SingleField.StationId)
+    private string Text(int windKt, double upM = 0, CloudLayer[]? clouds = null, double? hazeDepthM = null) => encoder.Encode(new SimObservation(SingleField.StationId)
     {
         SurfaceWind = new SurfaceWind(WindVector.FromDirection(Units.DegreesToRadians(200), windKt * Units.MpsPerKnot)),
-        Visibility = [new VisibilityLayer(50_000)],
-        Clouds = Clouds(upM),
+        Visibility = [new VisibilityLayer(50_000, DepthM: hazeDepthM)],
+        Clouds = clouds ?? Clouds(upM),
         Temperatures = [new TemperatureLayer(288, 278)],
         PressurePa = 29.5 * Units.PascalsPerInchHg,
     });

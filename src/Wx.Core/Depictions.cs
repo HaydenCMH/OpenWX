@@ -34,8 +34,14 @@ public interface IDepictionStrategy
     /// <summary>In custom mode a merge of zero freezes the sim for half a second.</summary>
     uint CloudMergeSeconds { get; }
 
-    /// <summary>Volumetric clouds are drawn one change behind, so each new sky needs a near-copy sent before it.</summary>
-    bool CloudsNeedNearCopy { get; }
+    /// <summary>
+    /// Volumetric clouds. They are drawn one change behind, so each new sky needs a near-copy sent before it, and our
+    /// add-on can set all their layers. <see cref="VolumetricLayers"/> has the rules.
+    /// </summary>
+    bool AreVolumetric { get; }
+
+    /// <summary>The clouds to put in the weather string, which is all P3D gets without our add-on.</summary>
+    IReadOnlyList<CloudLayer> ForText(IReadOnlyList<CloudLayer> clouds);
 
     StationPlan Plan(PlanRequest request);
 }
@@ -70,6 +76,10 @@ public sealed class SingleField(EngineOptions options) : IDepictionStrategy
     private const int CeilingOktas = 5;
     private const double StormAboveM = 200;
 
+    // Haze seldom reaches higher than the air that the ground stirs. In steps, as the ground below changes all the time.
+    private const double HazeAboveGroundM = 3000;
+    private const double HazeStepM = 500;
+
     private IReadOnlyList<CloudLayer>? shown;
     private DateTimeOffset changedUtc;
 
@@ -77,12 +87,18 @@ public sealed class SingleField(EngineOptions options) : IDepictionStrategy
 
     public uint CloudMergeSeconds => 0;
 
-    public bool CloudsNeedNearCopy => true;
+    public bool AreVolumetric => true;
+
+    public IReadOnlyList<CloudLayer> ForText(IReadOnlyList<CloudLayer> clouds) => MainLayerLowest(clouds);
 
     public StationPlan Plan(PlanRequest request)
     {
         var target = request.Field.ColumnAt(request.Position, request.GroundAltitudeM, 0);
-        target = target with { Clouds = request.Field.WithTops(request.Position, request.GroundAltitudeM, MainLayerLowest(target.Clouds)) };
+        target = target with
+        {
+            Clouds = request.Field.WithTops(request.Position, request.GroundAltitudeM, target.Clouds),
+            HazeTopM = Math.Ceiling((request.GroundAltitudeM + HazeAboveGroundM) / HazeStepM) * HazeStepM,
+        };
         if (shown is null || request.Starting || (request.Time - changedUtc >= options.CloudInterval && CloudChange.IsNoticeable(shown, target.Clouds)))
         {
             shown = target.Clouds;
@@ -93,8 +109,8 @@ public sealed class SingleField(EngineOptions options) : IDepictionStrategy
     }
 
     /// <summary>
-    /// Volumetric clouds are drawn for the lowest layer only, so make that the one that matters: the ceiling, as thick
-    /// as anything above it, or the thickest layer if there is no ceiling. Thinner layers below it are left out.
+    /// Without our add-on we have only seen the lowest layer drawn, so make that the one that matters: the ceiling, as
+    /// thick as anything above it, or the thickest layer if there is no ceiling. Thinner layers below it are left out.
     /// </summary>
     public static IReadOnlyList<CloudLayer> MainLayerLowest(IReadOnlyList<CloudLayer> clouds)
     {
@@ -146,7 +162,9 @@ public sealed class StationGrid(EngineOptions options, IReadOnlyList<StationSite
 
     public uint CloudMergeSeconds => 15;
 
-    public bool CloudsNeedNearCopy => false;
+    public bool AreVolumetric => false;
+
+    public IReadOnlyList<CloudLayer> ForText(IReadOnlyList<CloudLayer> clouds) => clouds;
 
     public StationPlan Plan(PlanRequest request)
     {
