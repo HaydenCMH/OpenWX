@@ -77,6 +77,42 @@ public sealed record WeatherColumn
         return below with { AltitudeM = altitudeM };
     }
 
+    /// <summary>
+    /// The same air, but with exactly this temperature at a height between two layers, where P3D would show a value on
+    /// the straight line between them. Both layers take part of the difference, the nearer one more.
+    /// </summary>
+    public WeatherColumn Through(double altitudeM, double temperatureK, double dewPointK)
+    {
+        var used = Used().ToArray();
+        var next = Array.FindIndex(used, l => l.AltitudeM >= altitudeM);
+        if (altitudeM <= BaseM || next < 0)
+        {
+            return this;
+        }
+
+        var lowerM = next == 0 ? BaseM : used[next - 1].AltitudeM;
+        var share = (altitudeM - lowerM) / (used[next].AltitudeM - lowerM);
+        var now = At(altitudeM);
+        var scale = 1 / ((share * share) + ((1 - share) * (1 - share)));
+        var (offK, offDewPointK) = (scale * (temperatureK - now.TemperatureK), scale * (dewPointK - now.DewPointK));
+        var surfacePart = next == 0 ? 1 - share : 0;
+        var surfaceK = SurfaceTemperatureK + (surfacePart * offK);
+        return this with
+        {
+            SurfaceTemperatureK = surfaceK,
+            SurfaceDewPointK = Math.Min(surfaceK, SurfaceDewPointK + (surfacePart * offDewPointK)),
+            Levels =
+            [
+                .. Levels.Select(l =>
+                {
+                    var part = l.AltitudeM == used[next].AltitudeM ? share : next > 0 && l.AltitudeM == lowerM ? 1 - share : 0;
+                    var layerK = l.TemperatureK + (part * offK);
+                    return part == 0 ? l : l with { TemperatureK = layerK, DewPointK = Math.Min(layerK, l.DewPointK + (part * offDewPointK)) };
+                }),
+            ],
+        };
+    }
+
     /// <summary>The same air seen from a station at another height. Clouds stay where they are, but not below ground.</summary>
     public WeatherColumn Rebase(double baseM)
     {

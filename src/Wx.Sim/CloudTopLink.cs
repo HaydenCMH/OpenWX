@@ -25,7 +25,8 @@ public interface ICloudAddOn : IDisposable
 /// </summary>
 public sealed class CloudTopLink : ISimLink
 {
-    private static readonly TimeSpan SayMissingAfter = TimeSpan.FromSeconds(10);
+    // While P3D loads a flight it can already report the aircraft half a minute before it runs our add-on.
+    private static readonly TimeSpan SayMissingAfter = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan RestAfterFailure = TimeSpan.FromMinutes(1);
 
     private readonly SemaphoreSlim oneAtATime = new(1);
@@ -33,7 +34,7 @@ public sealed class CloudTopLink : ISimLink
     private readonly ICloudAddOn addOn;
     private readonly TimeProvider clock;
     private readonly Reader reader;
-    private readonly long startedAt;
+    private long? firstAskedAt;
     private bool works;
     private bool saidMissing;
     private long? failedAt;
@@ -41,7 +42,6 @@ public sealed class CloudTopLink : ISimLink
     public CloudTopLink(ISimLink inner, ICloudAddOn addOn, TimeProvider clock)
     {
         (this.inner, this.addOn, this.clock) = (inner, addOn, clock);
-        startedAt = clock.GetTimestamp();
         reader = new Reader(this);
     }
 
@@ -104,7 +104,8 @@ public sealed class CloudTopLink : ISimLink
             }
 
             addOn.Ask();
-            if (!saidMissing && clock.GetElapsedTime(startedAt) > SayMissingAfter)
+            firstAskedAt ??= clock.GetTimestamp();
+            if (!saidMissing && clock.GetElapsedTime(firstAskedAt.Value) > SayMissingAfter)
             {
                 saidMissing = true;
                 reader.Add(new CloudTopsChanged(false));

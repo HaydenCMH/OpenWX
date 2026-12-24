@@ -67,9 +67,9 @@ The rest was seen on 2026-12-24 at KMIE, with the aircraft held still: tops and 
 - **Command:** `wxctl run`, for a flight of an hour or more through changing weather, in some of it above FL200.
 - **Look for:** no crash, and no message that the cloud add-on does not answer. Can you see the sky change, which it now does in small steps at least 30 s apart? Does it do so too often? Do old clouds stay where the weather reports none? Is there a visible edge at about 10,000 ft above the ground under high cloud, where the haze ends? Is the sky ever grey?
 
-## M5-2: tray app and installer — not run yet
+## M5-2: tray app and installer — partly done, waiting on the user
 
-Only tested with a stand-in for the sim and temporary folders. The packed file itself has never been started.
+**Seen on 2026-12-24 with 0.5.0:** it installs, starts, waits for P3D and connects by itself. The window, the Start menu entry and the installed apps entry are right, and the add-on file was replaced. At KRND under a clear sky, wind, pressure and visibility matched the METAR. Not yet tried: clouds through the app, "Update or repair", uninstalling, and the "Then" list below.
 
 - **Before:** no `wxctl run`, P3D closed. Open `out/installer/P3DLiveWeatherSetup.exe` from File Explorer and choose Install. Not from a Claude session: Windows would then keep the files and the apps entry private to Claude.
 - **Look for:** the app starts, and is in the Start menu and in the list of installed apps with its icon. The window has a dark title bar, buttons light up in orange, and the icon's menu is dark. Its window says it waits for Prepar3D. With P3D and a flight loaded it turns green, shows the nearest report and says the cloud add-on works.

@@ -243,6 +243,8 @@ Seen in window captures (about 20:30-20:45Z), nine stations 10 NM apart, aircraf
 - **The engine does this with a live report.** `wxctl run` at KHOP, `BKN035` at 558 ft, 18:35Z: the add-on got `5CU` 2,247-4,216 ft instead of 4,058 ft. At night, so the pictures show little; the same heights in daylight are those of the Lihue series above.
 - **After a hold the TFDi 717 rolls off by itself**, parking brake set: 12.7, 20.8 and 38 kt, once after standing still for 10 s. Cause unknown. Leave it frozen, or let the user place it.
 - **In that climb wind and temperature followed the string.** From 9,658 to 10,685 ft in 30 s: at most 0.04 kt, 0.8 degrees and 0.09 C between one second and the next. Pressure moved once by 0.33 hPa, which is the 0.01 inHg step of the `A` group.
+- **`GLOB` temperatures run straight from sea level to the first layer**, whatever the ground does. KRND, 232 m, 5.4.9.28482, 2026-12-24 18:44Z: `09/-08 05/-09&A600` gave 7.5 C at the aircraft for a reported 9.3 C. The engine now bends the two layers around the ground to fit (`WeatherColumn.Through`). Not seen in P3D yet.
+- **P3D reports the aircraft before it runs add-ons.** After a flight load, our add-on first answered 26 s after the first report of the aircraft.
 - **`WeatherRequestCloudState` is no use for measuring this.** It gave full cover from 0 to 8,500 ft for nearly every sky, `CLR` included.
 - A merge (5 s, watched for 20 s; 15 s, watched for 20 s) causes no redraw at all.
 - **Workaround, confirmed:** send a near-copy, wait, then send the real sky. `8ST040` then `8ST041` works with gaps of 0.2, 0.5, 1 and 3 s, but not in the same burst. For a clear sky, `1CI390` then `CLR` works with 0.2, 0.5 and 1 s.

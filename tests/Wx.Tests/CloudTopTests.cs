@@ -72,7 +72,8 @@ public class CloudTopTests
 
         Assert.NotEqual(0u, await link.SendAsync(weather));
         Assert.Empty(Said(1));
-        Assert.Equal([new CloudTopsChanged(false)], Said(12)); // Missing, which is said once.
+        Assert.Empty(Said(50)); // P3D may still be loading. At KRND the add-on answered 26 s after the first word from the sim.
+        Assert.Equal([new CloudTopsChanged(false)], Said(30)); // Missing, which is said once.
         addOn.Silent = false;
         Assert.Equal([new CloudTopsChanged(true)], Said(5));
         Assert.Equal(0u, await link.SendAsync(weather));

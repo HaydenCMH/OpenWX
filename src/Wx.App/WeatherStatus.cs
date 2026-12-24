@@ -86,7 +86,7 @@ public sealed record WeatherStatus(WeatherState State)
         ("Nearest report", Nearest is null ? "–" : $"{Nearest.RawText}\n{NearestDistanceM / Units.MetresPerNauticalMile:F0} NM away, {Age(now - Nearest.ObservedUtc)} old"),
         ("At the aircraft", AtAircraft ?? "–"),
         ("Winds aloft", ModelCycleUtc is { } cycle ? $"GFS run of {cycle:ddd HH}Z" : "–"),
-        ("Cloud add-on", AddOnWorks switch { true => "Working", false => "Not answering, so there is one cloud layer and P3D decides how high it reaches", null => "–" }),
+        ("Cloud add-on", AddOnWorks switch { true => "Working", false => "Not answering, so there is one cloud layer and P3D decides how high it reaches", null => "Waiting for its first answer" }),
         ("Problem", Problem.Length > 0 ? Problem.Split('\n')[0].Trim() : "None"),
     ];
 

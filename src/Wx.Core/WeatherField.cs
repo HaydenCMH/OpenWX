@@ -76,7 +76,7 @@ public sealed class WeatherField
         AirLevel At(double altitudeM) => StationWeather.Blend(wind, temperatureK, temperatureK - Math.Max(0, spreadK), elevationM, profile, altitudeM);
 
         var surface = At(baseM);
-        return new WeatherColumn
+        var column = new WeatherColumn
         {
             BaseM = baseM,
             SurfaceWind = surface.Wind,
@@ -88,6 +88,9 @@ public sealed class WeatherField
             Clouds = Clouds(near, profile, elevationM, baseM),
             Levels = [.. WeatherColumn.LevelsM.Select(At)],
         };
+
+        // GLOB counts from the sea, so the ground is somewhere between two layers. There it has to be what is reported.
+        return column.Through(elevationM, temperatureK, temperatureK - Math.Max(0, spreadK));
 
         double Mean(Func<SurfaceReport, double?> value, double modelValue)
         {
