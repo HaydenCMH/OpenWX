@@ -99,7 +99,8 @@ This is a summary for P3D 5.4.9. `docs/sim-findings.md` holds the evidence and w
 - **P3D remembers each layer by its place in the list**, even through a clear sky. Fill the unused places with faint cloud far above (`VolumetricLayers`), or old clouds come back.
 - Layers may not be identical, and we never let them overlap.
 - Rain falls only if the lowest layer carries it, so all layers up to the one that rains get it.
-- Heaped cloud is never drawn thinner than about 6,500 ft, and tops come out higher than asked.
+- Heaped cloud is never drawn thinner than about 6,500 ft. Its bottom is drawn in steps of 625 m above sea level, but its top counts from the base we send. So the add-on gets the lowest base in the step (`VolumetricLayers.WithLowTops`), and the text keeps the reported one.
+- Flat cloud (`ST`) has no gaps at any cover. So broken is sent as `5CU`, which has them (`VolumetricLayers.WithGaps`), and only overcast as `ST`.
 - Haze fills the air up to the lowest cloud in the string, unless we send a depth.
 - A string alone cannot set tops. P3D then uses a fixed thickness per cloud type.
 
@@ -140,7 +141,7 @@ All encoding lives in one class, `ObservationEncoder`, with a matching decoder s
 
 SimConnect does not report which clouds are on, so the user sets `Depiction` in config.json. Both share the wind, temperature and pressure logic.
 
-- `SingleField` (the default): one weather state that follows the aircraft, in global mode. For volumetric clouds, which show one sky everywhere. All reported layers, with tops, through the add-on. The sky changes at most every 10 minutes, and only if a pilot would notice.
+- `SingleField` (the default): one weather state that follows the aircraft, in global mode. For volumetric clouds, which show one sky everywhere. All reported layers, with tops, through the add-on. The sky is a blend of the METARs around (`SkyBlend`), or the airport's own when low and near one. It changes one okta a layer at a time, at most every 30 s (`SkySteps`), because any change shows from horizon to horizon.
 - `StationGrid`: many stations in custom mode. For legacy clouds, with or without Enhanced Atmospherics. No tops yet.
 
 ## Engine rules

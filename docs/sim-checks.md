@@ -25,7 +25,7 @@ Claude can capture the sim window, so this check needs the user only to switch t
 - **Look for:**
   1. Does the sim ever stutter, apart from a moment at the start?
   2. Do wind or airspeed ever jump? The line printed each minute compares the wind felt with the wind sent.
-  3. When the sky changes, at most every 10 minutes, how does it look? Does an odd sky flash up for about a second?
+  3. When the sky changes, in small steps at least 30 s apart, how does it look? Does an odd sky flash up for about a second?
   4. Do cloud base and cover match the METAR of the airport below?
 
 ## M3-2: live weather with legacy clouds — waiting for the user
@@ -65,7 +65,7 @@ The rest was seen on 2026-12-24 at KMIE, with the aircraft held still: tops and 
 
 - **Settings:** volumetric clouds on, Enhanced Atmospherics as usual.
 - **Command:** `wxctl run`, for a flight of an hour or more through changing weather, in some of it above FL200.
-- **Look for:** no crash, and no message that the cloud add-on does not answer. Do clouds jump when the sky changes, at most every 10 minutes? Do old clouds stay where the weather reports none? Is there a visible edge at about 10,000 ft above the ground under high cloud, where the haze ends? Is the sky ever grey?
+- **Look for:** no crash, and no message that the cloud add-on does not answer. Can you see the sky change, which it now does in small steps at least 30 s apart? Does it do so too often? Do old clouds stay where the weather reports none? Is there a visible edge at about 10,000 ft above the ground under high cloud, where the haze ends? Is the sky ever grey?
 
 ## M5-2: tray app and installer — not run yet
 
@@ -75,3 +75,15 @@ Only tested with a stand-in for the sim and temporary folders. The packed file i
 - **Look for:** the app starts, and is in the Start menu and in the list of installed apps with its icon. The window has a dark title bar, buttons light up in orange, and the icon's menu is dark. Its window says it waits for Prepar3D. With P3D and a flight loaded it turns green, shows the nearest report and says the cloud add-on works.
 - **Then:** stop and start the weather, switch the cloud setting and back, close the window and open it from the icon, start the app twice, close P3D and start it again, exit.
 - **Setup again:** with P3D running, "Update or repair" with the same version works. Uninstall with P3D open says to close it. Uninstall once from setup and once from Windows' list of installed apps. Afterwards the shortcut, the entry, the app and the add-on folder are gone, and settings are still there.
+
+## M5-4: lower tops for heaped cloud — stills done, waiting on the user in flight
+
+- **Done:** measured on 2026-12-24 (see "height steps" in sim-findings.md). The lowest base in a step takes up to 2,000 ft off the tops.
+- **Where:** a normal flight through few, scattered or broken cloud, volumetric clouds, daylight.
+- **Look for:** does the cloud start within about 1,000 ft of the reported base? Does P3D's own ATIS still give the reported base? Any fog or icing below the cloud?
+
+## M5-3: small changes of the sky in flight — stills done, waiting on the user in flight
+
+- **Done:** stills at PHLI on 2026-12-24. Heaps shrink in place (see sim-findings.md). `ST` looks solid at any cover.
+- **Where:** a normal flight past airports with different skies. Volumetric clouds, daylight.
+- **Look for:** can you see the steps, at least 30 s apart, or a flicker at each? Does the sky open or close all at once when it passes from broken to scattered?
