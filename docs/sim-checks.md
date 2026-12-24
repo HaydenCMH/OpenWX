@@ -59,16 +59,10 @@ With volumetric clouds this is done: rain and snow were seen to fall on the grou
 - **Command:** `wxctl run --depiction StationGrid`, with volumetric clouds off in P3D's graphics settings.
 - **Look for:** rain on the ground and while climbing between the layers, and none above the thickest one. Does a sky reported as overcast hide the sun?
 
-## M5-1: cloud tops set by default — waiting for the new add-on in P3D
+## M5-1: a long flight with cloud tops — waiting for the user
 
-Tops are estimated and sent with the rest of the weather in one go. Only stand-ins have tried that: the earlier trial set clouds alone, through an older version of the add-on.
+The rest of this check was done on 2026-12-24 at KMIE, with the aircraft held still: tops arrive and stay, no flicker, no stutter, no grey sky. See `docs/sim-findings.md`.
 
-- **Before:** close P3D, copy `WxClouds.dll` and `add-on.xml` from `out/addon/P3D Live Weather/` over the installed ones, start P3D, load a flight.
 - **Settings:** volumetric clouds on, Enhanced Atmospherics as usual.
-- **Commands:** `wxctl probe tops`, then `wxctl run` for a flight of an hour or more.
-- **Look for:**
-  1. The probe passes. If "tops are still ours after 3 s" fails, P3D applies the text later than the clouds, and the two must be sent apart.
-  2. `wxctl run` says "Setting the height of cloud tops."
-  3. While the wind changes every second, the clouds do not flicker between two heights, and nothing stutters. P3D draws one state behind, so it may show the text's own tops.
-  4. A climb through a deck: does it end near the top that `wxctl plan` gives?
-  5. The sky above clouds is not grey, after clear weather most of all: clear skies are sent after a thin high cloud, which left a grey sky in the trial.
+- **Command:** `wxctl run`, for a flight of an hour or more through changing weather.
+- **Look for:** no crash, and no message that the cloud add-on does not answer. Do clouds jump when the sky changes, at most every 10 minutes? Is the sky above them ever grey?

@@ -209,6 +209,11 @@ Seen in window captures (about 20:30-20:45Z), nine stations 10 NM apart, aircraf
   - `2CU` with base 4,000 ft: stored tops of 4,500, 5,500, 7,000 and 9,000 ft all gave the same picture, ending a little above 9,500 ft over the airport (10,440 ft above sea level). 14,000 ft gave the towers of the plain string. So nothing is drawn thinner than about 6,500 ft, perhaps a 2 km minimum. The same for tops sent as round or anvil.
   - After a `1CI391` was drawn, the sky above the next clouds stayed grey from the air, until a plain string or a flight without it. Seen in two runs, cause unknown.
   - No crash in three runs, about 60 replacements. That says little about long flights.
+- **Text and tops can be set together, in one frame.** Second version of `native/WxClouds`, `SetMetarData` followed by our layers, P3D 5.4.9.28482, KMIE, 2026-12-24 00:24-00:28Z, volumetric clouds, `GLOB`.
+  - `wxctl probe tops`: wind and pressure of the text arrived, and `2CU` stayed 4,000-7,000 ft after 3 s and after 30 wind changes. Longest frame 26 ms, median 22 ms, so no stutter.
+  - No flicker: 36 pictures from 12,000 ft above the ground during 12 wind changes, one a second, all matched the sky before them. `4CU` stored 4,000-7,000 ft lay below the aircraft throughout, while the same cloud stored up to 14,000 ft enclosed it. Three pictures a second could miss a single odd frame.
+  - The grey sky did not come back. After a `1CI390` with its top at 41,000 ft, the next clear sky and the next clouds both had blue above them.
+  - Live weather from `wxctl run`: `8ST` with rain, stored about 6,400-11,400 ft above sea level. In cloud at 11,440 ft, blue sky starting to show at 12,440 ft, clear above at 13,940 ft. So it is drawn some 1,000-2,500 ft higher than stored.
 - **`WeatherRequestCloudState` is no use for measuring this.** It gave full cover from 0 to 8,500 ft for nearly every sky, `CLR` included.
 - A merge (5 s, watched for 20 s; 15 s, watched for 20 s) causes no redraw at all.
 - **Workaround, confirmed:** send a near-copy, wait, then send the real sky. `8ST040` then `8ST041` works with gaps of 0.2, 0.5, 1 and 3 s, but not in the same burst. For a clear sky, `1CI390` then `CLR` works with 0.2, 0.5 and 1 s.
