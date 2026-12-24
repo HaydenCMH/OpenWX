@@ -12,10 +12,12 @@ internal static class SetupDialog
     private const string Remove = "Uninstall";
     private const string Cancel = "Cancel";
 
+    private static string Version => Application.ProductVersion.Split('+')[0];
+
     public static void Run(Installation installation, Func<bool> isAppRunning, Action start)
     {
         var (chosen, _) = QuestionWindow.Ask(
-            $"P3D Live Weather {Application.ProductVersion.Split('+')[0]}",
+            $"P3D Live Weather {Version}",
             "Real weather for Prepar3D v5. It installs for you only, and changes none of P3D's own files.\n\nClose Prepar3D before you install or uninstall.",
             null,
             installation.IsInstalled ? [Start, Update, Remove, Cancel] : [Install, Cancel]);
@@ -29,21 +31,34 @@ internal static class SetupDialog
             return;
         }
 
+        Do(isAppRunning, () =>
+        {
+            if (chosen == Remove)
+            {
+                AskAndUninstall(installation);
+                return;
+            }
+
+            installation.Install(Open, Version);
+            Tell("Installed", "Start Prepar3D. If it asks whether to allow the add-on, say yes.\n\nP3D Live Weather starts now, and stays beside the clock. You can also find it in the Start menu.");
+            start();
+        });
+    }
+
+    /// <summary>What Windows' list of installed apps starts.</summary>
+    public static void Uninstall(Installation installation, Func<bool> isAppRunning) => Do(isAppRunning, () => AskAndUninstall(installation));
+
+    private static void Do(Func<bool> isAppRunning, Action action)
+    {
         try
         {
             if (isAppRunning())
             {
                 Tell("P3D Live Weather is running", "Right-click its icon beside the clock, choose Exit, and try again.");
             }
-            else if (chosen == Remove)
-            {
-                Uninstall(installation);
-            }
             else
             {
-                installation.Install(Open);
-                Tell("Installed", "Start Prepar3D. If it asks whether to allow the add-on, say yes.\n\nP3D Live Weather starts now, and stays beside the clock.");
-                start();
+                action();
             }
         }
         catch (Exception exception) when (exception is SetupException or IOException or UnauthorizedAccessException)
@@ -52,7 +67,7 @@ internal static class SetupDialog
         }
     }
 
-    private static void Uninstall(Installation installation)
+    private static void AskAndUninstall(Installation installation)
     {
         var (chosen, alsoData) = QuestionWindow.Ask(
             "Uninstall P3D Live Weather?",
@@ -62,8 +77,12 @@ internal static class SetupDialog
             Cancel);
         if (chosen == Remove)
         {
-            installation.Uninstall(alsoData);
+            var remains = installation.Uninstall(alsoData, Environment.ProcessPath);
             Tell("Uninstalled", "P3D Live Weather and its add-on are gone.");
+            if (remains)
+            {
+                installation.RemoveAppAfterExit()?.Dispose();
+            }
         }
     }
 

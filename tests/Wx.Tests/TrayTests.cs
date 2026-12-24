@@ -1,6 +1,9 @@
 using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Win32;
+using Microsoft.Win32.SafeHandles;
 using Wx.App;
 using Wx.Cli;
 using Wx.Core;
@@ -163,44 +166,82 @@ public sealed class TrayTests : IDisposable
     public void SetupInstallsUpdatesAndRemovesOnlyItsOwnFiles()
     {
         var (data, addOn) = (Path.Combine(folder, "data"), Path.Combine(folder, "add-ons", "ours"));
-        var setup = new Installation(data, addOn);
+        var shortcut = Path.Combine(folder, "Start", "P3D Live Weather.lnk");
+        using var registry = PrivateRegistry();
+        var setup = new Installation(data, addOn, new WindowsEntries(shortcut, registry));
         var version = 1;
         Assert.False(setup.IsInstalled);
-        setup.Install(Open);
+        setup.Install(Open, "1.2.3");
         Assert.True(setup.IsInstalled);
         Assert.Equal(["add-on.xml", "WxClouds.dll"], Names(addOn));
         Assert.Equal(["P3DLiveWeather.exe", "WxBridge.dll"], Names(Path.Combine(data, "app")));
+        dynamic windows = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!; // Reads it independently of our code.
+        Assert.Equal(setup.AppPath, (string)windows.CreateShortcut(shortcut).TargetPath, ignoreCase: true);
+        using (var entry = registry.OpenSubKey(WindowsEntries.KeyPath)!)
+        {
+            Assert.Equal(("P3D Live Weather", "1.2.3", $"\"{setup.AppPath}\" --uninstall"), (entry.GetValue("DisplayName"), entry.GetValue("DisplayVersion"), entry.GetValue("UninstallString")));
+        }
 
         // P3D holds the add-on open. The same version again is fine, and another one is not.
         using (new FileStream(Path.Combine(addOn, "WxClouds.dll"), FileMode.Open, FileAccess.Read, FileShare.Read))
         {
-            setup.Install(Open);
+            setup.Install(Open, "1.2.3");
             version = 2;
-            Assert.Contains("Close Prepar3D", Assert.Throws<SetupException>(() => setup.Install(Open)).Message, StringComparison.Ordinal);
+            Assert.Contains("Close Prepar3D", Assert.Throws<SetupException>(() => setup.Install(Open, "1.2.3")).Message, StringComparison.Ordinal);
             Assert.Equal("P3DLiveWeather.exe 1", File.ReadAllText(setup.AppPath)); // Not half an update.
-            Assert.Throws<SetupException>(() => setup.Uninstall(alsoData: true));
+            Assert.Throws<SetupException>(() => setup.Uninstall(alsoData: true, null));
             Assert.True(setup.IsInstalled);
+            Assert.True(File.Exists(shortcut)); // To try again from.
         }
 
-        setup.Install(Open);
+        setup.Install(Open, "1.2.3");
         Assert.Equal("P3DLiveWeather.exe 2", File.ReadAllText(setup.AppPath));
         Assert.Equal("WxClouds.dll 2", File.ReadAllText(Path.Combine(addOn, "WxClouds.dll")));
 
         File.WriteAllText(Path.Combine(data, "config.json"), "{}");
         File.WriteAllText(Path.Combine(addOn, "note.txt"), "the user's");
-        setup.Uninstall(alsoData: false);
+        setup.Uninstall(alsoData: false, null);
         Assert.False(setup.IsInstalled);
+        Assert.False(File.Exists(shortcut));
+        Assert.Null(registry.OpenSubKey(WindowsEntries.KeyPath));
         Assert.Equal(["note.txt"], Names(addOn));
         Assert.Equal(["config.json"], Names(data));
         Assert.False(Directory.Exists(Path.Combine(data, "app")));
 
         Directory.CreateDirectory(Path.Combine(data, "cache", "gfs"));
-        setup.Uninstall(alsoData: true);
+        setup.Uninstall(alsoData: true, null);
         Assert.False(Directory.Exists(data));
-        setup.Uninstall(alsoData: true); // Nothing left to do.
+        setup.Uninstall(alsoData: true, null); // Nothing left to do.
 
         Stream Open(string name) => new MemoryStream(Encoding.UTF8.GetBytes($"{name} {version}"));
         static string[] Names(string path) => [.. Directory.GetFiles(path).Select(f => Path.GetFileName(f)).Order(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    /// <summary>Windows' list of apps starts the installed app to uninstall it. This stands in for it with a file held open.</summary>
+    [Fact]
+    public async Task TheInstalledAppCanRemoveItself()
+    {
+        var data = Path.Combine(folder, "odd & 100% name", "P3DLiveWeather");
+        using var registry = PrivateRegistry();
+        var setup = new Installation(data, Path.Combine(folder, "add-ons", "ours"), new WindowsEntries(Path.Combine(folder, "a.lnk"), registry));
+        setup.Install(name => new MemoryStream(Encoding.UTF8.GetBytes(name)), "1.2.3");
+        System.Diagnostics.Process? remover;
+        using (new FileStream(setup.AppPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Assert.True(setup.Uninstall(alsoData: true, setup.AppPath));
+            Assert.True(setup.IsInstalled);
+            remover = setup.RemoveAppAfterExit();
+            await Task.Delay(500);
+            Assert.True(setup.IsInstalled);
+        }
+
+        using (remover)
+        {
+            await remover!.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20));
+        }
+
+        Assert.False(Directory.Exists(data));
+        Assert.True(Directory.Exists(Path.GetDirectoryName(data)));
     }
 
     /// <summary>Draws the window without showing it. The picture is left beside the tests, to look at.</summary>
@@ -265,6 +306,17 @@ public sealed class TrayTests : IDisposable
         static IEnumerable<System.Windows.Forms.Control> All(System.Windows.Forms.Control root) =>
             root.Controls.Cast<System.Windows.Forms.Control>().SelectMany(c => All(c).Prepend(c));
     }
+
+    /// <summary>A registry of our own in a file, so that nothing is written to the user's.</summary>
+    private RegistryKey PrivateRegistry()
+    {
+        const int AllAccess = 0xF003F;
+        Assert.Equal(0, RegLoadAppKey(Path.Combine(folder, "registry.dat"), out var handle, AllAccess, 0, 0));
+        return RegistryKey.FromHandle(handle);
+    }
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, EntryPoint = "RegLoadAppKeyW")]
+    private static extern int RegLoadAppKey(string file, out SafeRegistryHandle key, int access, int options, int reserved);
 
     private static SurfaceReport Report(string id, double latitudeDeg)
     {

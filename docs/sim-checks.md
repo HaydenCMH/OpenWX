@@ -71,7 +71,7 @@ The rest was seen on 2026-12-24 at KMIE, with the aircraft held still: tops and 
 
 Only tested with a stand-in for the sim and temporary folders. The packed file itself has never been started.
 
-- **Before:** no `wxctl run`, P3D closed. Run `out/installer/P3DLiveWeatherSetup.exe` and choose Install.
-- **Look for:** the app starts, its window says it waits for Prepar3D. With P3D and a flight loaded it turns green, shows the nearest report and says the cloud add-on works.
+- **Before:** no `wxctl run`, P3D closed. Open `out/installer/P3DLiveWeatherSetup.exe` from File Explorer and choose Install. Not from a Claude session: Windows would then keep the files and the apps entry private to Claude.
+- **Look for:** the app starts, and is in the Start menu and in the list of installed apps with its icon. The window has a dark title bar, buttons light up in orange, and the icon's menu is dark. Its window says it waits for Prepar3D. With P3D and a flight loaded it turns green, shows the nearest report and says the cloud add-on works.
 - **Then:** stop and start the weather, switch the cloud setting and back, close the window and open it from the icon, start the app twice, close P3D and start it again, exit.
-- **Setup again:** with P3D running, "Update or repair" with the same version works. Uninstall with P3D open says to close it. After uninstalling, the app and the add-on folder are gone, and settings are still there.
+- **Setup again:** with P3D running, "Update or repair" with the same version works. Uninstall with P3D open says to close it. Uninstall once from setup and once from Windows' list of installed apps. Afterwards the shortcut, the entry, the app and the add-on folder are gone, and settings are still there.

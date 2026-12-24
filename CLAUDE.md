@@ -9,7 +9,7 @@ A live weather engine for Prepar3D v5 (64-bit, Windows). It downloads real obser
 - No paid API, API key, account or trial, for users or developers. If a source starts requiring one, drop it.
 - Target P3D v5 only. The MSFS SimConnect docs and samples do not apply: MSFS dropped the weather-injection calls. The installed SDK headers are the authority on signatures. The SDK ships no docs on the weather string, so use the rules below.
 - Never commit or redistribute Lockheed Martin SDK files. The SDK is installed at `D:\P3D\P3D-SDK`. The build reads `P3D_SDK` and falls back to that path; nothing else hard-codes it. Treat that folder as read-only.
-- Never modify P3D's own install files. Our footprint is our folder, `%LOCALAPPDATA%\P3DLiveWeather`, and one `add-on.xml` package.
+- Never modify P3D's own install files. Our footprint is our folder, `%LOCALAPPDATA%\P3DLiveWeather`, one `add-on.xml` package, and, as the user approved, a Start menu shortcut and an entry in Windows' list of installed apps. Uninstalling removes all of it.
 - Do not decompile or copy from Active Sky, REX, FSUIPC or other weather engines. Public docs and observed behaviour are fine.
 
 ## Stack (decided)

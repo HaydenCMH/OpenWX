@@ -15,9 +15,15 @@ internal static class Program
 
     /// <summary>One file is both the app and its setup. Setup puts WxBridge.dll beside the app, so without that this is setup.</summary>
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
+        if (args is [WindowsEntries.UninstallArgument])
+        {
+            SetupDialog.Uninstall(Installation.Standard, IsAppRunning);
+            return;
+        }
+
         if (!File.Exists(Path.Combine(AppContext.BaseDirectory, Installation.BridgeName)))
         {
             SetupDialog.Run(Installation.Standard, IsAppRunning, () => StartApp(Installation.Standard.AppPath));
