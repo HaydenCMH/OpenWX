@@ -64,7 +64,7 @@ Check URLs and formats against a live response before coding to them, and keep b
 |---|---|---|
 | METARs, worldwide | `https://aviationweather.gov/data/cache/metars.cache.csv.gz` | Rebuilt every minute. One download covers the world, so prefer it to per-station API calls. |
 | Station positions | `https://aviationweather.gov/data/cache/stations.cache.json.gz` | Rebuilt daily. |
-| SIGMETs (M5) | `https://aviationweather.gov/data/cache/sigmets.cache.json.gz` | |
+| SIGMETs | `https://aviationweather.gov/data/cache/sigmets.cache.json.gz` | Every 10 minutes at most. We use `TURB`, `MTW` and `ICE`. A null base means the ground, and one without a top is left out. `AREAS` has several polygons, some past 180 degrees. The weather works without this file. |
 | Winds, temperature, humidity and cloud aloft | GFS 1.00 degree, bucket `https://noaa-gfs-bdp-pds.s3.amazonaws.com`, key `gfs.YYYYMMDD/HH/atmos/gfs.tHHz.pgrb2.1p00.fFFF` | Read the matching `.idx`, then fetch only the needed records by HTTP Range. |
 | GFS fallback | NOMADS, `https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/`, same file layout | Takes `.idx` and byte ranges like the bucket, so the GRIB filter is not needed. Pause between requests, as the site asks. Answers 403 "Request for Future Data" for runs not out yet. |
 | Optional fallback | Open-Meteo | Keyless, but non-commercial only, under 10,000 calls a day, CC-BY attribution. Off by default. |
@@ -155,7 +155,7 @@ SimConnect does not report which clouds are on, so the user sets `Depiction` in 
 - Interpolate wind as U/V components, never as direction and speed. All winds are true, not magnetic.
 - Surface weather comes from the nearest METARs, winds aloft from GFS, with a blend between about 1,000 and 3,000 ft above ground. Every station takes its upper winds from the same GFS field, so flying between stations shows no step.
 - Where METARs are sparse, such as oceans, add synthetic stations from GFS. IDs are `Q` plus three letters, since no ICAO region uses `Q`. Never remove them in flight.
-- A METAR does not report cloud tops, icing or turbulence. Tops come from GFS humidity, and for storms from how high surface air would rise (`CloudTops`). Icing and turbulence are not derived yet. Mark what is derived in `wxctl plan`.
+- A METAR does not report cloud tops, icing or turbulence. Tops come from GFS humidity, and for storms from how high surface air would rise (`CloudTops`). Icing and turbulence are estimates too (`Hazards`): icing from cloud temperature, type and depth, turbulence from the Ellrod index of the GFS winds, surface wind and gusts. Estimates alone stop at moderate. A SIGMET makes turbulence moderate all over its area, and heavy only where the estimate agrees. Icing goes one level up in it. Mark what is derived in `wxctl plan`.
 - Missing is not zero. Unreported values stay null until fusion fills them.
 - Same snapshot, position, time and seed must give the same plan. Pass in clock and random source.
 
@@ -183,7 +183,7 @@ Finish one before starting the next. Each ends with its exit check passing, a me
 - **M5 Product.** In this order:
   1. Cloud layers and tops with volumetric clouds. Built on `m5-cloud-tops`; merges once a long flight goes well.
   2. Tray UI, settings, and an installer that includes the add-on. Built on `m5-tray`; its check with P3D is M5-2 in `docs/sim-checks.md`.
-  3. Icing and turbulence, with SIGMETs.
+  3. Icing and turbulence, with SIGMETs. Built on `m5-hazards`, tested offline only; its check with P3D is M5-6 in `docs/sim-checks.md`.
   4. Historical weather.
 
 ## Git (local only)

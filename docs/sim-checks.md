@@ -84,6 +84,13 @@ The rest was seen on 2026-12-24 at KMIE, with the aircraft held still: tops and 
 - **Look for:** within about 15 s the date and time are right in UTC, and the local time is right for the place, also in a time zone other than the PC's. The log says so once or twice, not again and again. How long does the picture stop? Are the light and season right?
 - **Then:** pause for two minutes and go on: it catches up. Fly at 4x: it stays out of the way until back at 1x. Untick it and set another time: it stays.
 
+## M5-6: icing and turbulence — nothing seen in P3D yet
+
+- **Not known:** how rough each level feels, whether ice forms on the aircraft, and whether P3D keeps `&D304MG` on the surface wind. P3D also adds turbulence of its own in heaped cloud.
+- **First, parked (Claude can do this):** read back a string with each turbulence level at the surface and aloft and each icing level in a cloud, then hold the aircraft in each and measure how it moves and whether its ice sensors rise.
+- **Then, in flight:** `wxctl plan --lat .. --lon .. --alt ..` names any SIGMET there and gives the levels. Fly through one, and through cloud between 0 and -15 C with anti-ice off.
+- **Look for:** is moderate bearable for minutes, also with the autopilot on? Does it come and go gradually? Is calm air calm? Does ice build up in cold cloud, and none outside it? Do the clouds flicker when only their icing changes?
+
 ## M5-5: grey overcast — stills done, waiting on the user in flight
 
 - **Done:** measured at KPDC on 2026-12-24 (see "Thin flat cloud above a deck" in sim-findings.md), and climbed through with app 0.5.2 live, in steps: grey, cloud most of the way, clear above from 20,000 ft.

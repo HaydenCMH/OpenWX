@@ -3,7 +3,8 @@ namespace Wx.Core;
 /// <summary>The air at one height, from the weather model.</summary>
 /// <param name="AltitudeM">Above sea level.</param>
 /// <param name="CloudCover">Share of the sky covered at this height, from 0 to 1.</param>
-public sealed record AirLevel(double AltitudeM, WindVector Wind, double TemperatureK, double DewPointK, double CloudCover = 0);
+/// <param name="Turbulence">Ours, not the model's. See <see cref="Hazards"/> for the scale.</param>
+public sealed record AirLevel(double AltitudeM, WindVector Wind, double TemperatureK, double DewPointK, double CloudCover = 0, double Turbulence = 0);
 
 /// <param name="Levels">From the lowest up.</param>
 /// <param name="SurfaceWind">10 m above ground.</param>

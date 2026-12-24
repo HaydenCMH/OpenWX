@@ -14,7 +14,8 @@ public enum Depiction
 
 /// <summary>The fastest the weather may change at the aircraft, per second.</summary>
 /// <param name="VisibilityLog">Change of the natural logarithm, so 0.05 is about 5% a second.</param>
-public sealed record RateLimits(double WindMps = Units.MpsPerKnot, double PressurePa = 10, double TemperatureK = 0.2, double VisibilityLog = 0.05);
+/// <param name="Turbulence">In steps such as light to moderate, so 0.05 is 20 seconds for one.</param>
+public sealed record RateLimits(double WindMps = Units.MpsPerKnot, double PressurePa = 10, double TemperatureK = 0.2, double VisibilityLog = 0.05, double Turbulence = 0.05);
 
 /// <summary>How the weather is shown and how fast it may change. Any value can be overridden in config.json.</summary>
 public sealed record EngineOptions

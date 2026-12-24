@@ -67,7 +67,8 @@ internal sealed class EnduranceCommand(string prefix, SourceOptions sources, int
         using var http = new HttpClient(server);
         var retrying = new RetryingHttp(http, clock, new Random(seed + 1));
         var chosen = sources with { CacheDirectory = folder, MinimumMetarCount = 50 };
-        var loader = new WeatherLoader(new MetarSource(new CachedDownloader(retrying, folder, clock), chosen), new GfsSource(retrying, chosen, clock));
+        var downloader = new CachedDownloader(retrying, folder, clock);
+        var loader = new WeatherLoader(new MetarSource(downloader, chosen), new GfsSource(retrying, chosen, clock), new SigmetSource(downloader, chosen));
         var engine = new WeatherEngine(options, options.Depiction == Depiction.SingleField ? new SingleField(options) : new StationGrid(options, recording.Sites));
         FakeSimLink? sim = null;
         FakeCloudAddOn? addOn = null;

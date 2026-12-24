@@ -13,7 +13,7 @@ const string Usage = """
 
     wxctl plan --lat N --lon N [--alt FEET] [--ground FEET] [--depiction NAME] [--cache DIR]
                                                     Print the strings that would be sent for a flight starting here
-    wxctl run [--minutes N] [--depiction NAME] [--cache DIR]
+    wxctl run [--minutes N] [--depiction NAME] [--sync-time true|false] [--cache DIR]
                                                     Keep the sim's weather live until Ctrl+C. Needs Prepar3D running with a flight loaded
 
     wxctl replay [PATH...]                          Fly recorded weather through a stand-in for the sim, in both cloud modes, and fail
@@ -49,7 +49,7 @@ for (var i = 0; i < args.Length; i++)
     {
         options[args[i]] = "";
     }
-    else if (args[i] is "--label" or "--out" or "--cache" or "--lat" or "--lon" or "--alt" or "--ground" or "--minutes" or "--depiction" or "--seed" && i + 1 < args.Length)
+    else if (args[i] is "--label" or "--out" or "--cache" or "--lat" or "--lon" or "--alt" or "--ground" or "--minutes" or "--depiction" or "--sync-time" or "--seed" && i + 1 < args.Length)
     {
         options[args[i]] = args[++i];
     }
@@ -122,6 +122,11 @@ if (words is ["plan"] or ["run"])
         if (options.TryGetValue("--depiction", out var depiction))
         {
             engineOptions = engineOptions with { Depiction = Enum.Parse<Depiction>(depiction, ignoreCase: true) };
+        }
+
+        if (options.TryGetValue("--sync-time", out var syncTime))
+        {
+            engineOptions = engineOptions with { SyncTime = bool.Parse(syncTime) };
         }
 
         using var live = new LiveCommands(chosenSources, engineOptions, Console.Out);

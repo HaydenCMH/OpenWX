@@ -3,7 +3,7 @@ namespace Wx.Core;
 /// <summary>Moves a column toward another, value by value, no faster than the limits allow.</summary>
 public static class ColumnSmoother
 {
-    /// <summary>How many seconds the whole change needs at full speed. Clouds do not count: P3D merges them.</summary>
+    /// <summary>How many seconds the whole change needs at full speed. Clouds do not count, as P3D merges them, nor does turbulence, which is sent along with the rest.</summary>
     public static double SecondsApart(WeatherColumn from, WeatherColumn to, RateLimits limits)
     {
         var seconds = Math.Max(Wind(from.SurfaceWind, to.SurfaceWind), Math.Abs(to.GustExcessMps - from.GustExcessMps) / limits.WindMps);
@@ -31,6 +31,7 @@ public static class ColumnSmoother
         {
             SurfaceWind = Wind(from.SurfaceWind, to.SurfaceWind),
             GustExcessMps = Toward(from.GustExcessMps, to.GustExcessMps, limits.WindMps),
+            SurfaceTurbulence = Toward(from.SurfaceTurbulence, to.SurfaceTurbulence, limits.Turbulence),
             SurfaceTemperatureK = Temperature(from.SurfaceTemperatureK, to.SurfaceTemperatureK),
             SurfaceDewPointK = Temperature(from.SurfaceDewPointK, to.SurfaceDewPointK),
             PressurePa = Toward(from.PressurePa, to.PressurePa, limits.PressurePa),
@@ -39,7 +40,7 @@ public static class ColumnSmoother
             Levels =
             [
                 .. from.Levels.Zip(to.Levels, (a, b) => new AirLevel(
-                    b.AltitudeM, Wind(a.Wind, b.Wind), Temperature(a.TemperatureK, b.TemperatureK), Temperature(a.DewPointK, b.DewPointK))),
+                    b.AltitudeM, Wind(a.Wind, b.Wind), Temperature(a.TemperatureK, b.TemperatureK), Temperature(a.DewPointK, b.DewPointK), Turbulence: Toward(a.Turbulence, b.Turbulence, limits.Turbulence))),
             ],
         };
 

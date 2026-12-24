@@ -119,7 +119,7 @@ public class ClockSyncTests
         var aircraft = new AircraftState(40, -90, 200, 200, 0, 0, 288, 101_325);
         var sim = new FakeSimLink(aircraft);
         var engine = new WeatherEngine(new EngineOptions(), new SingleField(new EngineOptions()));
-        await using var host = new WeatherHost(() => Task.FromResult<ISimLink>(sim), engine, _ => new TaskCompletionSource<WeatherData>().Task, clock, _ => { }, () => wanted);
+        await using var host = new WeatherHost(() => Task.FromResult<ISimLink>(sim), engine, NeverLoads, clock, _ => { }, () => wanted);
         for (var i = 0; i < 20; i++)
         {
             sim.Say(aircraft);
@@ -129,6 +129,12 @@ public class ClockSyncTests
         }
 
         Assert.Equal(wanted, sim.Sent.OfType<SimCommand.SetClock>().Any());
+    }
+
+    private static async Task<WeatherData> NeverLoads(CancellationToken stop)
+    {
+        await Task.Delay(Timeout.Infinite, stop);
+        throw new InvalidOperationException("never");
     }
 
     /// <summary>A sim whose clock starts this far off and obeys, one second after it is told.</summary>

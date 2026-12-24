@@ -229,7 +229,7 @@ public sealed class WeatherHost(Func<Task<ISimLink>> connect, WeatherEngine engi
         try
         {
             var data = await loading.ConfigureAwait(false);
-            engine.Update(data.Reports, data.Model);
+            engine.Update(data.Reports, data.Model, data.Sigmets);
             Data = data;
             problem = string.Join("; ", data.Problems);
             summary = string.Join("; ", data.Problems.Select(p => p.Split(": ")[0]));

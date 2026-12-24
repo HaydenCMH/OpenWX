@@ -25,6 +25,11 @@ public sealed record SourceOptions
     /// <summary>A file with fewer stations than this is treated as damaged. A normal one has about 9,000.</summary>
     public int MinimumStationCount { get; init; } = 5000;
 
+    public Uri SigmetUrl { get; init; } = new("https://aviationweather.gov/data/cache/sigmets.cache.json.gz");
+
+    /// <summary>The least time between SIGMET requests.</summary>
+    public TimeSpan SigmetInterval { get; init; } = TimeSpan.FromMinutes(10);
+
     /// <summary>Servers that hold the GFS files in NOAA's folder layout, in order of preference.</summary>
     public IReadOnlyList<GfsServer> GfsServers { get; init; } =
     [
