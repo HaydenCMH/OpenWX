@@ -67,9 +67,8 @@ The rest was seen on 2026-12-24 at KMIE, with the aircraft held still: tops and 
 - **Command:** `wxctl run`, for a flight of an hour or more through changing weather, in some of it above FL200.
 - **Look for:** no crash, and no message that the cloud add-on does not answer. Can you see the sky change, which it now does in small steps at least 30 s apart? Does it do so too often? Do old clouds stay where the weather reports none? Is there a visible edge at about 10,000 ft above the ground under high cloud, where the haze ends? Is the sky ever grey?
 
-## M5-3: how one small change of the sky looks — not run yet
+## M5-3: small changes of the sky in flight — stills done, waiting on the user in flight
 
-- **Where:** parked, and held at about 10,000 ft over the same place. Volumetric clouds, daylight, `wxctl run` stopped.
-- **What:** take `4CU` to `1CU` and `8ST` to `4ST` one okta at a time, 5 s apart, with pictures before and after each step.
-- **Look for:** do the clouds stay where they are and only shrink, or is the whole sky drawn anew? If it is anew, make `CloudInterval` longer.
-- **Also:** which cover looks like few and like scattered. `2CU` with `4CU` looked nearly solid in flight.
+- **Done:** stills at PHLI on 2026-12-24. Heaps shrink in place (see sim-findings.md). `ST` looks solid at any cover.
+- **Where:** a normal flight past airports with different skies. Volumetric clouds, daylight.
+- **Look for:** can you see the steps, at least 30 s apart, or a flicker at each? Does the sky open or close all at once when it passes from broken to scattered?
