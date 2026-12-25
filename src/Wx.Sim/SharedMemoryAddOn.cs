@@ -133,7 +133,10 @@ public sealed class SharedMemoryAddOn : ICloudAddOn
         Encoding.ASCII.GetBytes(text, new Span<byte>(memory + TextAt, MaxText));
     }
 
-    /// <summary>The numbers are those of the SDK's WeatherSystemTypes.h.</summary>
+    /// <summary>
+    /// The numbers are those of the SDK's WeatherSystemTypes.h. P3D 5.4.9 drops the top's shape, the turbulence and the
+    /// icing without a word, so nothing may depend on them.
+    /// </summary>
     private static unsafe void Write(CloudLayer cloud, int* to)
     {
         to[0] = cloud.Type switch { CloudType.CI => 1, CloudType.ST => 2, CloudType.CU => 3, _ => 4 };

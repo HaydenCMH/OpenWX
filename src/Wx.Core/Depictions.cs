@@ -123,7 +123,8 @@ public sealed class SingleField(EngineOptions options) : IDepictionStrategy
             }
         }
 
-        var full = hazards.Of(StationId, shown, request.Time, c => request.Field.WithHazards(request.Position, request.GroundAltitudeM, 0, c));
+        target = target with { Levels = Hazards.WithClouds(target.Levels, shown) };
+        var full = hazards.Of(StationId, shown, request.Time, c => [.. request.Field.WithHazards(request.Position, request.GroundAltitudeM, 0, c).Select(l => l with { Turbulence = Turbulence.None })]);
         return new StationPlan(target, [new PlannedStation(Everywhere, target with { Clouds = full }, Follows: true)]);
     }
 

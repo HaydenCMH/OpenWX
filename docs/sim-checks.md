@@ -84,12 +84,12 @@ The rest was seen on 2026-12-24 at KMIE, with the aircraft held still: tops and 
 - **Look for:** does a long flight across time zones stay on the right local time, without a stop? Are light and season right?
 - **Then:** pause for two minutes and go on: it catches up. Fly at 4x: it stays out of the way until back at 1x. Untick it and set another time: it stays.
 
-## M5-6: icing and turbulence — strings arrive, effect not seen yet
+## M5-6: turbulence — measured in flight, waiting on the user
 
-- **Done:** every level reads back as sent, on the ground and aloft. A parked aircraft feels no turbulence, and got no ice, though it may not have been in the cloud (see "Turbulence and icing" in sim-findings.md).
-- **Next, in the air (Claude can do this if the user agrees to it flying the aircraft):** let it fly level for some seconds in each turbulence level and measure G force, bank and vertical speed. Hold it inside cloud at -8 C with each icing level and watch `STRUCTURAL ICE PCT`.
-- **Then, the user in flight:** `wxctl plan --lat .. --lon .. --alt ..` names any SIGMET there and gives the levels. Fly through one, and through cloud between 0 and -15 C with anti-ice off.
-- **Look for:** is moderate bearable for minutes, also with the autopilot on? Does it come and go gradually? Is calm air calm? Does ice build up in cold cloud, and none outside it? Do the clouds flicker when only their icing changes?
+- **Done:** Claude flew a light aircraft and the F-35 through every level, and with the real program (see "Turbulence and icing" in sim-findings.md). Levels are now sent one higher than their names, as P3D's are weak.
+- **Where:** app 0.6.0 or later. `wxctl plan --lat .. --lon .. --alt ..` names any SIGMET there. The letter after each height in the string is its turbulence. Cruise through an `H`, climb through heaped cloud, and land in 25 kt of wind or more.
+- **Look for:** is it bearable for minutes, with the autopilot on, and does the autopilot hold? Too weak or too strong? Does it come and go gradually?
+- **Icing:** P3D stores it, but no ice formed in any of our tests. If ice ever builds up in cold cloud, on any aircraft, note which one.
 
 ## M5-5: grey overcast — stills done, waiting on the user in flight
 

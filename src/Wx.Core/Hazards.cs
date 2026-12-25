@@ -2,7 +2,8 @@ namespace Wx.Core;
 
 /// <summary>
 /// Estimates turbulence and icing, which no METAR says. Both are derived, not observed, except inside a SIGMET.
-/// Turbulence is a number: 1 is light, 2 moderate, 3 heavy. It rounds when sent, so that it can change gradually.
+/// Turbulence is a number: 1 is light, 2 moderate, 3 heavy, as a pilot would call it. It gets a level only when sent, so
+/// that it can change gradually.
 /// </summary>
 public static class Hazards
 {
@@ -25,6 +26,7 @@ public static class Hazards
     private const double SmoothFromM = 1800;
 
     private const double TowerDepthM = 2500;
+    private const double FewestCount = 0.4;
     private const double DeepIcingM = 1500;
     private const double SampleM = 100;
 
@@ -66,25 +68,50 @@ public static class Hazards
     /// </summary>
     public static double Warned(double turbulence) => Math.Min(Math.Max(turbulence + 1, 2), Heaviest);
 
-    public static Turbulence ToTurbulence(double intensity) => Math.Round(intensity, MidpointRounding.AwayFromZero) switch
+    /// <summary>
+    /// The level that feels like this. P3D's are much weaker than their names: in a light aircraft the peaks were 0.03 g
+    /// at light, 0.05 at moderate, 0.13 at heavy and 0.2 at severe.
+    /// </summary>
+    public static Turbulence ToTurbulence(double intensity) => intensity switch
     {
-        < 1 => Turbulence.None,
-        1 => Turbulence.Light,
-        2 => Turbulence.Moderate,
-        _ => Turbulence.Heavy,
+        < 0.5 => Turbulence.None,
+        < 1 => Turbulence.Light,
+        < 1.75 => Turbulence.Moderate,
+        < 2.5 => Turbulence.Heavy,
+        _ => Turbulence.Severe,
     };
+
+    /// <summary>
+    /// Clouds' turbulence as part of the air at their heights. Our add-on cannot give it to the clouds themselves, since
+    /// P3D drops it. The air is as rough between the clouds then, so few clouds count for less.
+    /// </summary>
+    /// <param name="clouds">With heights above sea level.</param>
+    public static IReadOnlyList<AirLevel> WithClouds(IReadOnlyList<AirLevel> levels, IReadOnlyList<CloudLayer> clouds)
+    {
+        var rough = clouds.Where(c => RoughnessOf(c) > 0).ToArray();
+        return rough.Length == 0 ? levels : [.. levels.Select((l, i) => l with { Turbulence = Math.Max(l.Turbulence, rough.Max(c => At(c, i))) })];
+
+        double At(CloudLayer cloud, int i)
+        {
+            // P3D gives each height the turbulence of the nearest layer.
+            var fromM = i == 0 ? 0 : (levels[i - 1].AltitudeM + levels[i].AltitudeM) / 2;
+            var toM = i == levels.Count - 1 ? double.PositiveInfinity : (levels[i].AltitudeM + levels[i + 1].AltitudeM) / 2;
+            var sharedM = Math.Min(toM, cloud.BaseM + DepthM(cloud)) - Math.Max(fromM, cloud.BaseM);
+            return sharedM < Math.Min(toM - fromM, DepthM(cloud)) / 2 ? 0 : RoughnessOf(cloud) * (FewestCount + ((1 - FewestCount) * cloud.Oktas / 8));
+        }
+    }
 
     /// <summary>The same clouds with icing and turbulence.</summary>
     /// <param name="baseM">What the clouds' heights count from.</param>
     /// <param name="isWarned">Whether a SIGMET warns of icing at a height.</param>
     public static IReadOnlyList<CloudLayer> InClouds(IReadOnlyList<CloudLayer> clouds, double baseM, AtmosphereProfile profile, double surfaceTemperatureK, Func<double, bool> isWarned) =>
-        [.. clouds.Select(c => c with { Turbulence = InCloud(c), Icing = IcingIn(c, baseM, profile, surfaceTemperatureK, isWarned) })];
+        [.. clouds.Select(c => c with { Turbulence = ToTurbulence(RoughnessOf(c)), Icing = IcingIn(c, baseM, profile, surfaceTemperatureK, isWarned) })];
 
-    private static Turbulence InCloud(CloudLayer cloud) => cloud.Type switch
+    private static double RoughnessOf(CloudLayer cloud) => cloud.Type switch
     {
-        CloudType.CB => Turbulence.Heavy,
-        CloudType.CU => DepthM(cloud) > TowerDepthM ? Turbulence.Moderate : Turbulence.Light,
-        _ => Turbulence.None,
+        CloudType.CB => Heaviest,
+        CloudType.CU => DepthM(cloud) > TowerDepthM ? 2 : 1,
+        _ => 0,
     };
 
     /// <summary>

@@ -331,7 +331,25 @@ Same session, `GLOB`, volumetric clouds, F-35A.
 - **All five turbulence levels read back as sent**, on the surface wind (`27025KT&D304MG`) and aloft (`27030KT&A1000MG`). Without `&D` the surface wind reads back `&D304NG`, so 304 m is P3D's own depth.
 - **A parked aircraft feels none of it.** `AMBIENT WIND` in all axes and `G FORCE` did not vary at all in 8 s at any level, even `S`. It has to be measured in flight.
 - Icing `S` and `N` in `8ST002&ST000FLVN000S` read back as sent.
-- Not settled: whether ice forms. `STRUCTURAL ICE PCT` and `PITOT ICE PCT` stayed 0 for 40 s with that cloud at -9 C, but `AMBIENT IN CLOUD` was 0 too, so the parked aircraft may not have been in it. The same for 40 s of freezing rain (`8ST020&ST000FMHR000S`, -3 C). No pictures: the window was covered or minimised.
+
+**In flight** (surface and aloft at the same level, `270/30`, 5 s each, every frame read). Standard deviation of `G FORCE`, less its slow changes, then the highest peak:
+
+| Level | Commander 114, 130-170 kt | F-35A, 280-350 kt |
+|---|---|---|
+| `N` | 0.0001, 0.001 | 0.0001, 0.001 |
+| `L` | 0.011-0.013, 0.03 | 0.003-0.004, 0.01 |
+| `M` | 0.013-0.023, 0.07 | 0.003, 0.015 |
+| `H` | 0.041-0.047, 0.14 | 0.008-0.012, 0.04 |
+| `S` | 0.055-0.076, 0.22 | 0.020-0.022, 0.08 |
+
+- **The levels are much weaker than their names.** Pilots call it light up to about 0.5 g and moderate up to 1 g. So we send one level higher than the name: moderate as `H`.
+- It rolls the aircraft too: hands off, the F-35 banked up to 14 degrees in `S`. Two runs at one level differ by half. Shear (`G M S I`), wind speed (5 to 99 kt) and airspeed made no difference beyond that.
+- `AMBIENT WIND Y` stays 0 in all of it, so it cannot be used to measure turbulence.
+- **A wind layer's turbulence reaches about halfway to its neighbours.** With `S` at 3000 m only, and layers at 2000 and 4000 m, it was felt from about 3,500 down to 2,450 m above the field.
+- In cloud (`8CU080&CU000FHVN000N`) it works the same. Heaped cloud shakes a little even with `N` (0.011-0.015).
+- **The add-on's `AddNewCloudToTower` drops a cloud's turbulence, icing and top shape without an error.** Sent as 4, 4 and round, `GetCloudAtIndex` gave 0, 0 and flat; after the same cloud as text it gave 4, 4 and round. The PDK has no other call that takes them. So with volumetric clouds, clouds' turbulence goes into the wind layers at their heights.
+- **No ice ever formed.** `STRUCTURAL ICE PCT` and `PITOT ICE PCT` stayed 0 with icing `S` stored and `AMBIENT IN CLOUD` 1: F-35A 60 s at -8 C and 40 s in rain at -3 C, Commander 114 45 s at -8 C with its de-icing and pitot heat off, then held still at 4x in a `CB` with rain at -5 C (20 s, 80 s of sim time) and in `ST` at -10 C. What P3D does with icing, if anything, is not known.
+- With the real program over KRND on 25 December 2026, 03Z: roll moved at 0.2-0.4 deg/s at 35,500 ft, where it sent `H`, and at 0.01 at 20,000 ft, where it sent `N`.
 
 ## What M0 settled
 

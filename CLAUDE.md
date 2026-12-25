@@ -111,6 +111,8 @@ This is a summary for P3D 5.4.9. `docs/sim-findings.md` holds the evidence and w
 - It takes a string and the cloud layers through shared memory and applies both in one frame. `CloudLink.h` and `SharedMemoryAddOn.cs` must agree. When the layout changes, raise the number in the shared memory's name in both.
 - The user approved it for cloud layers and tops. Ask before using the PDK for anything else.
 - P3D locks the DLL while it runs. To update it, ask the user to close P3D, then copy `WxClouds.dll` and `add-on.xml` to `Documents\Prepar3D v5 Add-ons\P3D Live Weather`.
+- P3D drops the turbulence, icing and top shape of clouds set this way. So clouds' turbulence goes into the wind layers instead (`Hazards.WithClouds`).
+- Turbulence levels are much weaker than their names, so `Hazards.ToTurbulence` sends one higher. A layer reaches halfway to its neighbours.
 - `CloudTopLink` sends plain strings through SimConnect while the add-on is missing, silent or refuses. The string carries only the ceiling, as the lowest layer.
 
 SDK files worth opening (under the SDK root):
@@ -183,7 +185,7 @@ Finish one before starting the next. Each ends with its exit check passing, a me
 - **M5 Product.** In this order:
   1. Cloud layers and tops with volumetric clouds. Built on `m5-cloud-tops`; merges once a long flight goes well.
   2. Tray UI, settings, and an installer that includes the add-on. Built on `m5-tray`; its check with P3D is M5-2 in `docs/sim-checks.md`.
-  3. Icing and turbulence, with SIGMETs. Built on `m5-hazards`, the strings reach P3D but their effect has not been seen; its check is M5-6 in `docs/sim-checks.md`.
+  3. Icing and turbulence, with SIGMETs. Built on `m5-hazards`. Turbulence is measured in flight; P3D never made ice from the icing we send. Its check is M5-6 in `docs/sim-checks.md`.
   4. Historical weather.
 
 ## Git (local only)

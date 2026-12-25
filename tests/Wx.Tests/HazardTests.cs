@@ -61,8 +61,9 @@ public class HazardTests
     [Theory]
     [InlineData(3, Turbulence.None)]
     [InlineData(5, Turbulence.Light)]
-    [InlineData(9, Turbulence.Moderate)]
-    [InlineData(100, Turbulence.Moderate)]
+    [InlineData(7, Turbulence.Moderate)]
+    [InlineData(10, Turbulence.Heavy)]
+    [InlineData(100, Turbulence.Heavy)]
     public void FollowsTheEllrodIndex(double index, Turbulence expected)
     {
         // Air that stretches at 1e-5 a second to the east, in a wind that grows with height.
@@ -86,9 +87,10 @@ public class HazardTests
     [Theory]
     [InlineData(10, 0, 0, Turbulence.None)]
     [InlineData(21, 0, 0, Turbulence.Light)]
-    [InlineData(31, 0, 0, Turbulence.Moderate)]
-    [InlineData(25, 14, 0, Turbulence.Moderate)]
-    [InlineData(60, 20, 0, Turbulence.Moderate)]
+    [InlineData(26, 0, 0, Turbulence.Moderate)]
+    [InlineData(34, 0, 0, Turbulence.Heavy)]
+    [InlineData(28, 14, 0, Turbulence.Heavy)]
+    [InlineData(60, 20, 0, Turbulence.Heavy)]
     [InlineData(60, 20, 2000, Turbulence.None)]
     public void StrongWindIsRoughNearTheGround(double windKt, double gustExcessKt, double heightM, Turbulence expected) =>
         Assert.Equal(expected, Hazards.ToTurbulence(Hazards.NearGround(windKt * Units.MpsPerKnot, gustExcessKt * Units.MpsPerKnot, heightM)));
@@ -96,9 +98,36 @@ public class HazardTests
     [Fact]
     public void AWarningMeansModerateAndIsWorseOnlyWhereTheEstimateAgrees()
     {
-        Assert.Equal(Turbulence.Moderate, Hazards.ToTurbulence(Hazards.Warned(0)));
-        Assert.Equal(Turbulence.Moderate, Hazards.ToTurbulence(Hazards.Warned(1)));
-        Assert.Equal(Turbulence.Heavy, Hazards.ToTurbulence(Hazards.Warned(2)));
+        Assert.Equal(2, Hazards.Warned(0));
+        Assert.Equal(2, Hazards.Warned(1));
+        Assert.Equal(3, Hazards.Warned(2));
+    }
+
+    /// <summary>One level above its name, as docs/sim-findings.md measured how weak P3D's are.</summary>
+    [Theory]
+    [InlineData(0, Turbulence.None)]
+    [InlineData(0.6, Turbulence.Light)]
+    [InlineData(1, Turbulence.Moderate)]
+    [InlineData(2, Turbulence.Heavy)]
+    [InlineData(3, Turbulence.Severe)]
+    public void SendsTheLevelThatFeelsRight(double intensity, Turbulence expected) => Assert.Equal(expected, Hazards.ToTurbulence(intensity));
+
+    [Fact]
+    public void CloudsMakeTheAirAtTheirHeightsRough()
+    {
+        var calm = Column(0, 0).Levels;
+
+        // 3,000 to 6,000 m touches the layers at 3,000, 4,000, 5,000 and 6,500 m, of which the last reaches down to 5,750.
+        var tower = Hazards.WithClouds(calm, [new(CloudType.CU, 8, 3000, TopM: 6000)]);
+        Assert.Equal([3000, 4000, 5000], tower.Where(l => l.Turbulence > 0).Select(l => l.AltitudeM));
+        Assert.All(tower.Where(l => l.Turbulence > 0), l => Assert.Equal(2, l.Turbulence));
+
+        // A thin cloud between two layers still counts, and few clouds count for less.
+        var few = Hazards.WithClouds(calm, [new(CloudType.CU, 2, 7300, TopM: 7600)]);
+        Assert.Equal(0.55, Assert.Single(few, l => l.Turbulence > 0).Turbulence, 1e-9);
+
+        Assert.Same(calm, Hazards.WithClouds(calm, [new(CloudType.ST, 8, 1000, TopM: 3000), new(CloudType.CI, 8, 9000, TopM: 9500)]));
+        Assert.All(Hazards.WithClouds(Column(0, 2.5).Levels, [new(CloudType.CU, 8, 3000, TopM: 6000)]), l => Assert.Equal(2.5, l.Turbulence));
     }
 
     /// <summary>The air is 0 C at 2,000 m and cools by 6.5 C a kilometre.</summary>
@@ -141,8 +170,8 @@ public class HazardTests
     {
         var column = Column(2, 1);
         var text = new ObservationEncoder().Encode(column.ToObservation("GLOB"));
-        Assert.Contains("KT&D304MG", text, StringComparison.Ordinal);
-        Assert.Contains("KT&A9000LG", text, StringComparison.Ordinal);
+        Assert.Contains("KT&D304HG", text, StringComparison.Ordinal);
+        Assert.Contains("KT&A9000MG", text, StringComparison.Ordinal);
         Assert.DoesNotContain("&D", new ObservationEncoder().Encode(Column(0, 0).ToObservation("GLOB")), StringComparison.Ordinal);
     }
 
