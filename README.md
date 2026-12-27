@@ -20,4 +20,6 @@ Close P3D, run `out/installer/P3DLiveWeatherSetup.exe`, then start P3D.
 - Cloud tops, icing and turbulence are estimates, as METARs do not report them.
 - For thinner clouds, it changes six values in P3D's `VolumetricClouds.cfg`. It keeps a backup, and you can turn this off in the app.
 
-[MIT licence](LICENSE). Not affiliated with Lockheed Martin.
+**For simulation only. Never use it for real flying.**
+
+Weather data: NOAA/National Weather Service, changed to suit the sim. Not affiliated with, certified or endorsed by Lockheed Martin or NOAA. Prepar3D is a trademark of Lockheed Martin. Code under the [MIT licence](LICENSE).
