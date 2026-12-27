@@ -328,7 +328,14 @@ The app now uses this, see `CloudCut` and `VolumetricLayers.ForCut`.
 - **No setting gave thin flat cloud with natural gaps.** With the strong cut, `worley_scale` 4 instead of 0.5 opened gaps in `5ST`, and 2 a few, but both left tall blobs above the layer, even at 8 oktas. `persistence` 0.5 with `base_noise_factor` 0.25 left 5 and 6 oktas almost solid, without blobs.
 - **Less density does not cure the blue of deep overcast.** With `max_density_gm3 = 0.3`, uncut `8ST` of 12,000 ft was grey-blue from below and 25,000 ft deep blue. With the strong cut as well, 12,000 ft was a lighter grey. A thin cut overcast of that density still looked solid.
 - Frame rate, aircraft held 3,500 ft above the base: 45 fps and 22 ms a frame in clear sky, `8ST`, `5CB` and `5CU` alike, with two trial files, while the graphics card was about half busy. So clouds were not what limited it here. P3D's own file was not measured.
-- Not measured: rain, and other light.
+- **Rain falls with the cut.** `8ST` cut, on the ground: 11% of the picture moved between two moments in moderate rain and 17% in heavy, against 0.3-1.1% dry.
+- **Where the base is in its step** decides whether a cut `ST` is there at all. `8ST` asked for 7,000 ft, base at ten places within one 625 m step: on the step and 0.1 above it solid, at 0.2 gone, at 0.3 and 0.4 with large holes, from 0.5 on solid again. When bases were sent 0.1 above a step, a deck over `2CU` still had holes. Exactly on the step it had none. So the app moves the base up to the next step.
+  - More depth closes the holes too (`8ST` 0.2 above a step, asked for 10,700 ft), but leaves tall lumps on top.
+  - The move does not change where the cloud begins. For a base of 600 ft, sent as 600 and as 2,051 ft, the aircraft was below the cloud at 1,100 ft and in it at 1,700 ft both times. A base of 110 ft put it in dark cloud at 1,100 ft.
+- **Deep overcast as cut decks:** `8ST`, one or two of `5ST` drawn 2,500 ft deep, and `8ST` on top, all on steps. 9,000 and 18,000 ft were grey from below, closed between the decks and flat on top. Middle decks of 2 oktas showed blue sky, and ones drawn 5,000 ft deep, or all of 8 oktas, turned bluish. 7,000 ft as two `8ST` was solid as well.
+- **The milder cut under `CU`:** `5CU` had real gaps, with main tops about 5,000-5,500 ft above the base. `4CU` of 12,000 ft stayed tall. `2CU` and `4CU` 2,500 ft apart stayed separate.
+- **A test must set global mode itself.** After a restart P3D was in weather mode 0. Then the add-on's layers show, but the text does nothing: no rain, haze or temperature, and no error. Some of the cloud pictures here were taken that way. The main ones were repeated in global mode and looked the same, apart from the haze.
+- Not measured: other light.
 - The public [changelog of Active Sky](https://hifisimtech.com/asp3d/) says that it controls this file too unless told not to, and that volumetric clouds come out 30 to 100% thicker than asked. It names no least depth.
 
 ## Legacy clouds

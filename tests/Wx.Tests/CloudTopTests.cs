@@ -192,25 +192,32 @@ public class CloudTopTests
         Assert.All(layers.Zip(layers.Skip(1)), p => Assert.True(p.First.TopM < p.Second.BaseM));
     }
 
-    /// <summary>Pictures at Lihue with the cut in P3D's settings: asked for 7,000, 9,000 and 12,000 ft, drawn about 2,500, 3,500 and 5,000 ft.</summary>
+    /// <summary>
+    /// Base in metres, tops in feet above it. P3D's steps are 625 m, and pictures at Lihue showed a cut deck solid only with
+    /// its base on a step. A layer close above leaves no room to move it, so then more depth has to reach the next step.
+    /// </summary>
     [Theory]
-    [InlineData(1000, 7000)] // The thinnest that holds together.
-    [InlineData(2500, 7000)]
-    [InlineData(3500, 9000)]
-    [InlineData(5000, 12000)]
-    public void CutFlatCloudIsAskedForDeeper(int feet, int asked)
+    [InlineData(1000, 2500, 6000, 1250, 7000)]
+    [InlineData(1000, 4500, 6000, 1250, 7000)]
+    [InlineData(1000, 5000, 6000, 1250, 12_000)]
+    [InlineData(1250, 2500, 6000, 1250, 7000)]
+    [InlineData(1280, 2500, 6000, 1280, 7000)] // Just above a step, so still solid.
+    [InlineData(1000, 1000, 1300, 1000, 7000)]
+    [InlineData(700, 1500, 1300, 700, 10_025)]
+    public void CutFlatCloudFillsAHeightStep(double baseM, int feet, double nextM, double sentM, double asked)
     {
-        CloudLayer[] real = [new(CloudType.ST, 8, 1000, TopM: 1000 + (feet * 0.3048)), new(CloudType.CU, 5, 6000, TopM: 7000)];
+        CloudLayer[] real = [new(CloudType.ST, 8, baseM, TopM: baseM + (feet * 0.3048)), new(CloudType.CU, 5, nextM, TopM: nextM + 1000)];
         var sent = VolumetricLayers.ForCut(real);
-        Assert.Equal(asked, (sent[0].TopM!.Value - 1000) / 0.3048, 3);
+        Assert.Equal(sentM, sent[0].BaseM, 3);
+        Assert.Equal(asked, (sent[0].TopM!.Value - sentM) / 0.3048, 0);
         Assert.Equal(real[1], sent[1]);
     }
 
-    /// <summary>In feet above the base. Every deck gets a depth that P3D can draw, and the highest ends at the real top.</summary>
+    /// <summary>In feet above the base. Every deck above the first is on a height step, 2,051 ft each.</summary>
     [Theory]
     [InlineData(5000, "8:0-5000")]
-    [InlineData(5200, "8:0-2602 3:2700-5200")]
-    [InlineData(12000, "8:0-4652 2:4750-7250 3:9500-12000")]
+    [InlineData(5200, "8:0-1952 8:2051-4551")]
+    [InlineData(12000, "8:0-4003 5:4101-6601 8:10253-12753")]
     public void DeepCutOvercastIsStacked(int feet, string expected)
     {
         var layers = VolumetricLayers.WithLight([new(CloudType.ST, 8, 0, TopM: feet * 0.3048)], areCut: true);
@@ -222,7 +229,7 @@ public class CloudTopTests
     {
         var real = Depth(false);
         Assert.InRange(real, 100, 5000); // One deck either way, so the two can be compared.
-        Assert.Equal(2000 + (2 * Math.Max(real, 2500)), Depth(true), 3);
+        Assert.Equal(7000, Depth(true), 3);
 
         static double Depth(bool cut)
         {
