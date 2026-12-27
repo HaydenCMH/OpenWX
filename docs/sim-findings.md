@@ -304,6 +304,27 @@ Seen in window captures (about 20:30-20:45Z), nine stations 10 NM apart, aircraf
 - Frame gaps, at a steady 22 ms median: longest 24 ms at baseline; 64-71 ms for most updates of nine stations without a merge, even with identical strings or only a wind change.
 - What the user saw in `probe clouds` at 20:23Z, labelled legacy but probably volumetric, as the saved setting was 4 before and after: clear, instant solid overcast, instant clear, no flicker, no fade, clear at the end. That version sent each change once, so which step each picture belonged to is uncertain.
 
+### Thin layers, through VolumetricClouds.cfg
+
+5.4.9.28482, 2026-12-27, PHLI by day, layers through the add-on from 4,301 ft, aircraft held at 5 to 9 heights per sky, judged from pictures. So depths are within some 500-1,000 ft. P3D keeps this file in `%APPDATA%\Lockheed Martin\Prepar3D v5`, explains its settings in it, and has a section per cloud type. We changed it with P3D closed and started P3D again each time. Whether it is read at any other time was not tried.
+
+- **Edges and the drawing grid do not set the least depth.** `fractal_amplitude`, `edge_worley_noise` and `base_noise_factor` 0, `diffusivity` 0.1 and `render_grid_z_km_*` 0.05: smoother, blockier cloud, but `8ST` and `5CU` of 1,000 ft still ended about 7,000 ft above their base.
+- **Cutting the upper part does.** `distribution_base_layer = 0.1`, `distribution_transition = 0.1`, `upper_density = 0.0` (P3D has 0.5, 0.25, and 0.25 for `ST` or 0.75 for `CU`). Then the asked depth sets the drawn one:
+
+  | Asked, ft | `8ST` ends above its base | `5CU` main tops |
+  |---|---|---|
+  | 1,000-6,000 | hardly any cloud | a few low puffs |
+  | 7,000 | 2,500 at most, solid | about 2,500, with gaps |
+  | 9,000 | about 3,500 | about 3,500 (seen as `5CB` with the same cut) |
+  | 12,000 | about 5,000 | about 5,000, some towers above |
+  | 25,000 | about 7,000, with huge blocks on top | about 8,000, towers past 16,000 |
+
+- `upper_density = 0` alone took only 500-1,000 ft off `5CU`.
+- **Cut `ST` hardly shows gaps:** `7ST` and `6ST` of 7,000 ft were solid, `5ST` had a few slots. `2CU` and `4CU` stayed few and scattered.
+- **Layers whose asked depths overlap** stayed apart with bases 5,000 ft apart (`3CU` below `8ST`, `8ST` 12,000 deep with another 8,000 ft up). At 2,500 ft apart, `2CU` and `4CU` merged into a few tall clouds and the cover of the upper one was lost.
+- Not measured: what the change costs in frame rate, the colour from below, rain, and other light.
+- The public [changelog of Active Sky](https://hifisimtech.com/asp3d/) says that it controls this file too unless told not to, and that volumetric clouds come out 30 to 100% thicker than asked. It names no least depth.
+
 ## Legacy clouds
 
 `CloudQuality=0`, `EnhancedAtmospherics=1`, 20:41-20:44Z. Same place, station grid and capture method, one capture a second.
