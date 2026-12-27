@@ -3,12 +3,13 @@ using System.Diagnostics;
 namespace Wx.App;
 
 /// <summary>Setup could not finish, for a reason the user can do something about.</summary>
-public sealed class SetupException(string message, Exception inner) : Exception(message, inner);
+public sealed class SetupException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>Puts the app, its add-on for P3D and its entries in Windows in place, and takes them away. Touches nothing else.</summary>
 /// <param name="dataFolder">Holds settings, log and downloads. The app is in a folder of its own inside it.</param>
 /// <param name="addOnFolder">P3D finds the add-on here by itself.</param>
-public sealed class Installation(string dataFolder, string addOnFolder, WindowsEntries entries)
+/// <param name="cloudCut">The app applies it when it runs. Here it is only taken back.</param>
+public sealed class Installation(string dataFolder, string addOnFolder, WindowsEntries entries, CloudCut cloudCut)
 {
     public const string AppName = "P3DLiveWeather.exe";
     public const string BridgeName = "WxBridge.dll";
@@ -17,7 +18,8 @@ public sealed class Installation(string dataFolder, string addOnFolder, WindowsE
     public static Installation Standard { get; } = new(
         Sources.SourceOptions.DefaultDirectory,
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Prepar3D v5 Add-ons", "P3D Live Weather"),
-        WindowsEntries.Standard);
+        WindowsEntries.Standard,
+        CloudCut.Standard);
 
     public string AppPath => Path.Combine(AppFolder, AppName);
 
@@ -49,6 +51,12 @@ public sealed class Installation(string dataFolder, string addOnFolder, WindowsE
     /// <exception cref="SetupException">A file is in use. The entries in Windows are then still there, to try again from.</exception>
     public bool Uninstall(bool alsoData, string? runningPath)
     {
+        // First, as only the app could do it later. If the file itself is gone or unreadable, there is nothing to put back.
+        if (cloudCut.Follow(wanted: false) is CloudCutState.WaitingForSimToClose or CloudCutState.Blocked)
+        {
+            throw new SetupException("Prepar3D's cloud settings could not be put back. Close Prepar3D and try again.");
+        }
+
         var isRunning = IsInstalled && string.Equals(runningPath, AppPath, StringComparison.OrdinalIgnoreCase);
         foreach (var name in AddOnNames)
         {
@@ -68,6 +76,7 @@ public sealed class Installation(string dataFolder, string addOnFolder, WindowsE
             Remove(Path.Combine(dataFolder, "config.json"), Advice);
             Remove(Path.Combine(dataFolder, "live.log"), Advice);
             Remove(Path.Combine(dataFolder, "live.log.old"), Advice);
+            Remove(cloudCut.BackupPath, Advice);
             var cache = Path.Combine(dataFolder, "cache");
             if (Directory.Exists(cache))
             {

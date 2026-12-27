@@ -88,11 +88,11 @@ if (words is ["replay", ..])
     try
     {
         // They share nothing, so run them side by side and print each when it is done.
-        var runs = tracks.SelectMany(t => Enum.GetValues<Depiction>().Select(d => (Track: t, Depiction: d))).Select(run => Task.Run(async () =>
+        var runs = tracks.SelectMany(t => new[] { (Depiction.SingleField, false), (Depiction.SingleField, true), (Depiction.StationGrid, false) }.Select(d => (Track: t, Depiction: d.Item1, Cut: d.Item2))).Select(run => Task.Run(async () =>
         {
             var text = new StringWriter();
-            text.WriteLine($"{Path.GetFileName(run.Track)}, {run.Depiction}");
-            var result = await new ReplayCommand(run.Track, new SourceOptions().GfsLevelsHpa).RunAsync(new EngineOptions { Depiction = run.Depiction }, text);
+            text.WriteLine($"{Path.GetFileName(run.Track)}, {run.Depiction}{(run.Cut ? ", clouds cut" : "")}");
+            var result = await new ReplayCommand(run.Track, new SourceOptions().GfsLevelsHpa).RunAsync(new EngineOptions { Depiction = run.Depiction }, text, cloudsAreCut: run.Cut);
             return (result.Passed, Text: text.ToString());
         })).ToArray();
         var passed = true;

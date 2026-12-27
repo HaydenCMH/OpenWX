@@ -9,7 +9,7 @@ A live weather engine for Prepar3D v5 (64-bit, Windows). It downloads real obser
 - No paid API, API key, account or trial, for users or developers. If a source starts requiring one, drop it.
 - Target P3D v5 only. The MSFS SimConnect docs and samples do not apply: MSFS dropped the weather-injection calls. The installed SDK headers are the authority on signatures. The SDK ships no docs on the weather string, so use the rules below.
 - Never commit or redistribute Lockheed Martin SDK files. The SDK is installed at `D:\P3D\P3D-SDK`. The build reads `P3D_SDK` and falls back to that path; nothing else hard-codes it. Treat that folder as read-only.
-- Never modify P3D's own install files. Our footprint is our folder, `%LOCALAPPDATA%\P3DLiveWeather`, one `add-on.xml` package, and, as the user approved, a Start menu shortcut and an entry in Windows' list of installed apps. Uninstalling removes all of it.
+- Never modify P3D's own install files. Our footprint is our folder, `%LOCALAPPDATA%\P3DLiveWeather`, one `add-on.xml` package, and, as the user approved, a Start menu shortcut, an entry in Windows' list of installed apps, and six values in `%APPDATA%\Lockheed Martin\Prepar3D v5\VolumetricClouds.cfg` (`CloudCut`, with a backup). Uninstalling removes or puts back all of it.
 - Do not decompile or copy from Active Sky, REX, FSUIPC or other weather engines. Public docs and observed behaviour are fine.
 
 ## Stack (decided)
@@ -50,7 +50,7 @@ Data flow: sources -> `WeatherData` -> `WeatherField` (fusion) -> `IDepictionStr
 - `wxctl probe airports [ID...]` sets real METARs at the given airports, or the 5 nearest, and compares the read-back. This is M1's sim check.
 - `wxctl probe aloft [ID...] [--lift]` sets METARs with GFS winds above them at the 20 nearest airports, then compares wind at the aircraft with the model. `--lift` takes a parked aircraft up to 39,000 ft in steps and puts it back. This is M2's sim check.
 - `wxctl plan --lat 51.47 --lon -0.45 --alt 35000` prints the exact strings that would be injected, with no sim needed.
-- `wxctl replay` flies the recorded weather of both tracks through `FakeSimLink`, in both depictions, and fails if anything changes too fast. This is M3's exit check. The default tests run it too.
+- `wxctl replay` flies the recorded weather of both tracks through `FakeSimLink`, in both depictions and with cut clouds, and fails if anything changes too fast. This is M3's exit check. The default tests run it too.
 - `wxctl replay --faults [--seed N]` flies 4 hours through the real host and downloads while the network, data, disk, clock and sim fail. This is M4's exit check, about 5 seconds. The default tests run it too, except for its memory check.
 - `wxctl run` keeps the sim's weather live until Ctrl+C, and prints a line a minute comparing the aircraft's weather with what was sent. `--depiction SingleField|StationGrid` and `--sync-time true|false` override config.json. Only one program at a time may send live weather, so it refuses while the tray app does, and the other way round.
 
@@ -102,6 +102,7 @@ This is a summary for P3D 5.4.9. `docs/sim-findings.md` holds the evidence and w
 - Heaped cloud is never drawn thinner than about 6,500 ft. Its bottom is drawn in steps of 625 m above sea level, but its top counts from the base we send. So the add-on gets the lowest base in the step (`VolumetricLayers.WithLowTops`), and the text keeps the reported one.
 - Flat cloud (`ST`) has no gaps at any cover. So broken is sent as `5CU`, which has them (`VolumetricLayers.WithGaps`), and only overcast as `ST`.
 - Flat cloud is also drawn at least 6,600 ft deep, and turns as blue as a clear sky when much deeper. So overcast deeper than 9,000 ft is sent as a solid low deck with thin ones of 2 and 3 oktas above (`VolumetricLayers.WithLight`).
+- **The cut** (`ThinClouds` in config.json, on by default, a tick box in the app) lowers the upper part of `ST` strongly and of `CU` mildly in P3D's `VolumetricClouds.cfg`. P3D reads that file only when it starts, so `CloudCut` writes it only while P3D is closed, and the file then tells what a running P3D has read. The tray app writes it; `wxctl` only looks. With the cut, `ST` is drawn 2,500 ft deep if asked for 7,000 and 5,000 if asked for 12,000, and only without holes if its base is on a height step (`VolumetricLayers.ForCut`). So there the plan holds the drawn depth. Deeper overcast becomes `8ST`, `5ST` and `8ST` decks, the upper ones 200 ft above a step, or the sky below turns blue. `CU` comes out about 5,000 ft deep. The rules above are for P3D without the cut.
 - Haze fills the air up to the lowest cloud in the string, unless we send a depth.
 - A string alone cannot set tops. P3D then uses a fixed thickness per cloud type.
 

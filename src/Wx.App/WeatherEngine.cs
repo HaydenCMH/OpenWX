@@ -53,6 +53,9 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
     /// <summary>Set when something else changed the sim's weather mode. We then leave the weather alone.</summary>
     public WeatherMode? TakenOverBy { get; private set; }
 
+    /// <summary>Whether P3D cuts its volumetric clouds, see <see cref="CloudCut"/>. That can only change when it starts, so set it before <see cref="Restart"/>.</summary>
+    public bool CloudsAreCut { get; set; }
+
     /// <summary>Stations the sim turned out not to have.</summary>
     public IReadOnlyCollection<string> MissingStations => missing;
 
@@ -150,7 +153,7 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
         if (starting || newData || now < plannedUtc || now - plannedUtc >= options.PositionCheck)
         {
             var field = new WeatherField(reports, model, now, sigmets);
-            plan = strategy.Plan(new PlanRequest(field, position, aircraft.GroundAltitudeM, aircraft.AltitudeM, aircraft.HeadingTrueRad, now, starting, newData, missing.Contains));
+            plan = strategy.Plan(new PlanRequest(field, position, aircraft.GroundAltitudeM, aircraft.AltitudeM, aircraft.HeadingTrueRad, now, starting, newData, missing.Contains, CloudsAreCut));
             (plannedUtc, newData) = (now, false);
         }
 
@@ -233,6 +236,7 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
 
         places = Math.Max(places, clouds.Count);
         var layers = VolumetricLayers.WithLowTops(clouds);
+        layers = CloudsAreCut ? VolumetricLayers.ForCut(layers) : layers;
         return VolumetricLayers.Fill(nearCopy ? VolumetricLayers.NearCopy(layers) : layers, places, nearCopy);
     }
 

@@ -77,6 +77,17 @@ The rest was seen on 2026-12-24 at KMIE, with the aircraft held still: tops and 
 - **Then:** stop and start the weather, switch the cloud setting and back, close the window and open it from the icon, start the app twice, close P3D and start it again, exit.
 - **Setup again:** with P3D running, "Update or repair" with the same version works. Uninstall with P3D open says to close it. Uninstall once from setup and once from Windows' list of installed apps. Afterwards the shortcut, the entry, the app and the add-on folder are gone, and settings are still there.
 
+## M5-8: thinner clouds — stills done, waiting on the user in flight
+
+- **Done:** photographed at PHLI on 2026-12-27 with the app's cut and the layers its code makes (see "Thin layers" in sim-findings.md): thin and deep overcast, FEW, SCT and BKN, close layers, a tower, and rain. These were test skies.
+- **App 0.7.0 with the cut**, parked at KTYS on 2026-12-27, 17:04Z: it changed the file before P3D started and kept the right backup. Wind, temperature, visibility and rain matched the METAR (`04005KT 9SM -RA SCT008 BKN033 OVC042 03/02`), under dark broken-looking cloud.
+- **Held climb through that live sky**, 12 heights from 2,500 to 30,000 ft above sea level: heaps beside the aircraft at 2,500 to 4,800, in cloud from 6,500 to 26,000 with no wide gaps, clear at 28,000 and 30,000 over a flat white deck with one lump on it. The plan's top was about 27,000. From 3,500 to 6,500 ft the deep overcast looked clearly blue.
+- **Fixed in 0.7.1:** the upper decks go 200 ft higher. The same climb with `wxctl run` was grey from below, closed inside and flat on top.
+- **App 0.7.1 itself**, KTYS on 2026-12-27, 17:25-17:35Z, `07005KT 7SM -RA SCT004 BKN009 OVC040`: the user called it excellent. Held climb, 9 heights from 3,000 to 30,000 ft: grey to 6,500, closed to 24,000 but for thin slots at the horizon, clear from 27,000 over a flat top with one lump. Watched for 45 s at 4,800 ft with pictures several times a second: the sky changed twice, for a second or so and by at most 6 of 255, with each new sky the app sent. Not looked at: updates that change the clouds themselves, and any real flight.
+- **Before:** app 0.7.1 or later, "Thinner clouds" ticked, P3D closed and started again until the line below the box says it is set.
+- **Look for:** does a thin overcast end where the app says? Do FEW, SCT and BKN look natural, and do close layers stay apart? Is deep overcast grey, without wide clear gaps between its decks? Does rain still fall?
+- **Then:** untick it, restart P3D: the clouds are as before. Uninstall: `VolumetricClouds.cfg` is as it was.
+
 ## M5-7: the sim's clock on real time — works parked, waiting on the user in flight
 
 - **Done:** measured parked at KRND on 2026-12-24 with `wxctl run --sync-time true` (see "Date and time" in sim-findings.md). Large and small corrections, date, local time and daylight saving are right.

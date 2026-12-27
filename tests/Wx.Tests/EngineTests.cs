@@ -274,13 +274,14 @@ public class EngineTests
     /// <summary>M3's exit check. See <see cref="ReplayCommand"/> for what it can and cannot show.</summary>
     [Theory]
     [InlineData("short", Depiction.SingleField)]
+    [InlineData("short", Depiction.SingleField, true)]
     [InlineData("short", Depiction.StationGrid)]
     [InlineData("ocean", Depiction.SingleField)]
     [InlineData("ocean", Depiction.StationGrid)]
-    public async Task ReplayIsSmooth(string track, Depiction depiction)
+    public async Task ReplayIsSmooth(string track, Depiction depiction, bool cloudsAreCut = false)
     {
         var output = new StringWriter();
-        var result = await Replay(track).RunAsync(new EngineOptions { Depiction = depiction }, output);
+        var result = await Replay(track).RunAsync(new EngineOptions { Depiction = depiction }, output, cloudsAreCut: cloudsAreCut);
         Assert.True(result.Passed, output.ToString());
     }
 

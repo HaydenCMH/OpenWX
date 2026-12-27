@@ -29,7 +29,7 @@ public sealed class LiveWeather : IDisposable
     public Task<WeatherData> LoadAsync(CancellationToken cancellation) => loader.LoadAsync(cancellation);
 
     public async Task<WeatherEngine> CreateEngineAsync() =>
-        new(options, options.Depiction == Depiction.SingleField ? new SingleField(options) : new StationGrid(options, (await stations.GetAsync().ConfigureAwait(false)).Value));
+        new(options, options.Depiction == Depiction.SingleField ? new SingleField(options) : new StationGrid(options, (await stations.GetAsync().ConfigureAwait(false)).Value)) { CloudsAreCut = CloudCut.Standard.IsApplied };
 
     /// <summary>Keeps the sim's weather live until cancelled.</summary>
     /// <param name="onTick">Called once a second.</param>
@@ -41,9 +41,12 @@ public sealed class LiveWeather : IDisposable
         await host.RunAsync(() => onTick(host, engine), cancellation).ConfigureAwait(false);
 
         // Tops are only estimated for the one sky of volumetric clouds.
-        async Task<ISimLink> ConnectAsync() => options.Depiction == Depiction.SingleField
-            ? new CloudTopLink(await connect().ConfigureAwait(false), new SharedMemoryAddOn(), TimeProvider.System)
-            : await connect().ConfigureAwait(false);
+        async Task<ISimLink> ConnectAsync()
+        {
+            var link = await connect().ConfigureAwait(false);
+            engine.CloudsAreCut = CloudCut.Standard.IsApplied; // P3D may have been started anew since.
+            return options.Depiction == Depiction.SingleField ? new CloudTopLink(link, new SharedMemoryAddOn(), TimeProvider.System) : link;
+        }
     }
 }
 

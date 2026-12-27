@@ -33,7 +33,17 @@ public static class VolumetricLayers
     private const double DeckStepM = 5500 * Units.MetresPerFoot;
     private const int TopDeckOktas = 3;
     private const int MiddleDeckOktas = 2;
+    private const int CutMiddleDeckOktas = 5;
     private const int MostMiddleDecks = 2;
+
+    // With its upper part cut off in P3D's settings (CloudCut), flat cloud can be drawn 2,500 or 5,000 ft deep.
+    private const double LeastCutDepthM = 2500 * Units.MetresPerFoot;
+    private const double MostCutDepthM = 5000 * Units.MetresPerFoot;
+    private const double ThinAskedM = 7000 * Units.MetresPerFoot;
+    private const double DeepAskedM = 12_000 * Units.MetresPerFoot;
+    private const double FilledAtSteps = 0.06;
+    private const double UpperDeckRiseM = 200 * Units.MetresPerFoot;
+    private const double SolidPart = 0.18;
 
     // Layers may not overlap.
     private const double RoomM = 90;
@@ -56,28 +66,57 @@ public static class VolumetricLayers
     /// below and inside. Thin flat cloud still looks solid from above, and lets the light through. The highest is drawn
     /// up to the real top, though it is asked for lower. See "The thicker an overcast" in docs/sim-findings.md.
     /// </summary>
-    public static IReadOnlyList<CloudLayer> WithLight(IReadOnlyList<CloudLayer> clouds)
+    /// <param name="areCut">Whether P3D cuts flat cloud. Then each deck has the depth it is drawn with, see <see cref="ForCut"/>.</param>
+    public static IReadOnlyList<CloudLayer> WithLight(IReadOnlyList<CloudLayer> clouds, bool areCut = false)
     {
+        var (deepestM, drawnM, stepM, lowM, thinM) = areCut
+            ? (MostCutDepthM, LeastCutDepthM, MostCutDepthM, MostCutDepthM, LeastCutDepthM)
+            : (DeepDeckM, DrawnDepthM, DeckStepM, LowDeckDepthM, ThinDeckDepthM);
+        var (middleOktas, topOktas) = areCut ? (CutMiddleDeckOktas, Overcast) : (MiddleDeckOktas, TopDeckOktas);
         var layers = new List<CloudLayer>();
         foreach (var cloud in clouds)
         {
-            if (cloud.Type != CloudType.ST || cloud.TopM is not { } topM || topM - cloud.BaseM <= DeepDeckM)
+            if (cloud.Type != CloudType.ST || cloud.TopM is not { } topM || topM - cloud.BaseM <= deepestM)
             {
                 layers.Add(cloud);
                 continue;
             }
 
-            var riseM = topM - DrawnDepthM - cloud.BaseM;
-            var steps = Math.Min((int)Math.Ceiling(riseM / DeckStepM), MostMiddleDecks + 1);
-            layers.Add(cloud with { TopM = cloud.BaseM + Math.Min(LowDeckDepthM, (riseM / steps) - GapM) });
-            for (var i = 1; i <= steps; i++)
+            var riseM = topM - drawnM - cloud.BaseM;
+            var steps = Math.Min((int)Math.Ceiling(riseM / stepM), MostMiddleDecks + 1);
+            var bases = Enumerable.Range(1, steps).Select(n => cloud.BaseM + (riseM * n / steps)).Select(b => areCut ? Math.Round(b / HeightStepM) * HeightStepM : b).ToArray();
+            layers.Add(cloud with { TopM = Math.Min(cloud.BaseM + lowM, bases[0] - GapM) });
+            for (var i = 0; i < steps; i++)
             {
-                var baseM = cloud.BaseM + (riseM * i / steps);
-                layers.Add(cloud with { Oktas = i == steps ? TopDeckOktas : MiddleDeckOktas, BaseM = baseM, TopM = baseM + ThinDeckDepthM });
+                layers.Add(cloud with { Oktas = i == steps - 1 ? topOktas : middleOktas, BaseM = bases[i], TopM = bases[i] + thinM });
             }
         }
 
         return layers;
+    }
+
+    /// <summary>
+    /// Flat cloud as to be asked for, so that P3D draws about the one it is. P3D fills whole height steps. With the cut a
+    /// step is solid only if it lies in the lowest part of what was asked for, or the deck has holes or is gone. So the base
+    /// goes up to just below the first step that is filled anyway. If a layer above is in the way, more depth does it too,
+    /// but puts lumps on top. See "Where the base is in its step" in docs/sim-findings.md. What is asked for may reach into
+    /// the layer above, which P3D takes.
+    /// Flat cloud above other flat cloud goes a little higher than the step. It is still closed there, but lets much more
+    /// light through. Exactly on the step, two decks or more turn the sky below them blue.
+    /// </summary>
+    public static IReadOnlyList<CloudLayer> ForCut(IReadOnlyList<CloudLayer> clouds) =>
+        [.. clouds.Select((c, i) => c is { Type: CloudType.ST, TopM: { } topM } ? ForCut(c, topM, clouds.Take(i).Any(l => l.Type == CloudType.ST) ? UpperDeckRiseM : 0, i + 1 < clouds.Count ? clouds[i + 1].BaseM : double.MaxValue) : c)];
+
+    private static CloudLayer ForCut(CloudLayer cloud, double topM, double riseM, double aboveM)
+    {
+        var baseM = (Math.Ceiling((cloud.BaseM / HeightStepM) - FilledAtSteps) * HeightStepM) + riseM;
+        baseM = Math.Max(baseM, cloud.BaseM);
+        if (baseM + RoomM < aboveM)
+        {
+            return cloud with { BaseM = baseM, TopM = baseM + (topM - baseM > (LeastCutDepthM + MostCutDepthM) / 2 ? DeepAskedM : ThinAskedM) };
+        }
+
+        return cloud with { TopM = cloud.BaseM + Math.Max(ThinAskedM, (baseM - cloud.BaseM) / SolidPart) };
     }
 
     /// <summary>

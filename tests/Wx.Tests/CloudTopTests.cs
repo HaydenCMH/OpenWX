@@ -192,6 +192,66 @@ public class CloudTopTests
         Assert.All(layers.Zip(layers.Skip(1)), p => Assert.True(p.First.TopM < p.Second.BaseM));
     }
 
+    /// <summary>
+    /// Base in metres, tops in feet above it. P3D's steps are 625 m, and pictures at Lihue showed a cut deck solid only with
+    /// its base on a step. A layer close above leaves no room to move it, so then more depth has to reach the next step.
+    /// </summary>
+    [Theory]
+    [InlineData(1000, 2500, 6000, 1250, 7000)]
+    [InlineData(1000, 4500, 6000, 1250, 7000)]
+    [InlineData(1000, 5000, 6000, 1250, 12_000)]
+    [InlineData(1250, 2500, 6000, 1250, 7000)]
+    [InlineData(1280, 2500, 6000, 1280, 7000)] // Just above a step, so still solid.
+    [InlineData(1000, 1000, 1300, 1000, 7000)]
+    [InlineData(700, 1500, 1300, 700, 10_025)]
+    public void CutFlatCloudFillsAHeightStep(double baseM, int feet, double nextM, double sentM, double asked)
+    {
+        CloudLayer[] real = [new(CloudType.ST, 8, baseM, TopM: baseM + (feet * 0.3048)), new(CloudType.CU, 5, nextM, TopM: nextM + 1000)];
+        var sent = VolumetricLayers.ForCut(real);
+        Assert.Equal(sentM, sent[0].BaseM, 3);
+        Assert.Equal(asked, (sent[0].TopM!.Value - sentM) / 0.3048, 0);
+        Assert.Equal(real[1], sent[1]);
+    }
+
+    /// <summary>Pictures at Knoxville: decks exactly on their steps gave a blue sky below, and 200 ft higher a grey one.</summary>
+    [Fact]
+    public void CutDecksAboveTheFirstGoALittleHigher()
+    {
+        CloudLayer[] decks = [new(CloudType.CU, 4, 100, TopM: 900), new(CloudType.ST, 8, 1250, TopM: 2700), new(CloudType.ST, 5, 3750, TopM: 4500), new(CloudType.ST, 8, 5625, TopM: 6400)];
+        Assert.Equal([100, 1250, 3811, 5686], VolumetricLayers.ForCut(decks).Select(l => Math.Round(l.BaseM)));
+    }
+
+    /// <summary>In feet above the base. Every deck above the first is on a height step, 2,051 ft each.</summary>
+    [Theory]
+    [InlineData(5000, "8:0-5000")]
+    [InlineData(5200, "8:0-1952 8:2051-4551")]
+    [InlineData(12000, "8:0-4003 5:4101-6601 8:10253-12753")]
+    public void DeepCutOvercastIsStacked(int feet, string expected)
+    {
+        var layers = VolumetricLayers.WithLight([new(CloudType.ST, 8, 0, TopM: feet * 0.3048)], areCut: true);
+        Assert.Equal(expected, string.Join(' ', layers.Select(l => $"{l.Oktas}:{l.BaseM / 0.3048:F0}-{l.TopM / 0.3048:F0}")));
+    }
+
+    [Fact]
+    public void TheEngineAsksForMoreOnlyIfP3DCuts()
+    {
+        var real = Depth(false);
+        Assert.InRange(real, 100, 5000); // One deck either way, so the two can be compared.
+        Assert.Equal(7000, Depth(true), 3);
+
+        static double Depth(bool cut)
+        {
+            var options = new EngineOptions();
+            var engine = new WeatherEngine(options, new SingleField(options)) { CloudsAreCut = cut };
+            var world = GribTests.State(GribTests.Sample009);
+            var text = "METAR KAAA 232100Z 00000KT 10SM OVC055 20/10 A2980";
+            var now = new DateTimeOffset(2026, 12, 23, 21, 0, 0, TimeSpan.Zero);
+            engine.Update([new SurfaceReport(MetarParser.Parse(text).Metar, GeoPoint.FromDegrees(32.9, -97), 200, now, text)], new ModelAtmosphere(world, world));
+            var layer = Enumerable.Range(0, 10).SelectMany(s => engine.Step(now.AddSeconds(s), Here)).OfType<SimCommand.SetObservation>().Last().Clouds[0];
+            return (layer.TopM!.Value - layer.BaseM) / 0.3048;
+        }
+    }
+
     /// <summary>Pictures at Lihue: any base from 2,200 to 4,100 ft gave the same bottom, and 4,300 to 6,000 ft the next.</summary>
     [Theory]
     [InlineData(CloudType.CU, "1219-1829", "685-1295")] // 4,000 to 6,000 ft.

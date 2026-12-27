@@ -43,7 +43,7 @@ internal static class Program
 
         var log = new LogFile(Path.Combine(SourceOptions.DefaultDirectory, "live.log"), TimeProvider.System);
         syncTime = LoadOptions().SyncTime;
-        using var app = new TrayApp(RunAsync, () => LoadOptions().Depiction, d => ConfigFile.SaveDepiction(ConfigPath, d), syncTime, SaveSyncTime, log.Write);
+        using var app = new TrayApp(RunAsync, () => LoadOptions().Depiction, d => ConfigFile.SaveDepiction(ConfigPath, d), syncTime, SaveSyncTime, LoadOptions().ThinClouds, t => ConfigFile.SaveThinClouds(ConfigPath, t), CloudCut.Standard.Follow, log.Write);
         var waiting = ThreadPool.RegisterWaitForSingleObject(show, (_, _) => app.ShowWindow(), null, Timeout.Infinite, executeOnlyOnce: false);
         Application.Run(app);
         waiting.Unregister(null);

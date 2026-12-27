@@ -19,11 +19,11 @@ internal sealed class ReplayCommand(string prefix, IReadOnlyList<int> levelsHpa)
     /// <param name="Commands">Everything that was sent, in order.</param>
     public sealed record Result(bool Passed, IReadOnlyList<SimCommand> Commands, IReadOnlyList<string> Problems);
 
-    public async Task<Result> RunAsync(EngineOptions options, TextWriter output, TimeSpan? limit = null, RateLimits? checkedAgainst = null)
+    public async Task<Result> RunAsync(EngineOptions options, TextWriter output, TimeSpan? limit = null, RateLimits? checkedAgainst = null, bool cloudsAreCut = false)
     {
         var (track, metars, sites) = (recording.Track, recording.Metars, recording.Sites);
         IDepictionStrategy strategy = options.Depiction == Depiction.SingleField ? new SingleField(options) : new StationGrid(options, sites);
-        var engine = new WeatherEngine(options, strategy);
+        var engine = new WeatherEngine(options, strategy) { CloudsAreCut = cloudsAreCut };
         var start = track[0].Time;
         var end = limit is { } length && start + length < track[^1].Time ? start + length : track[^1].Time;
         await using var link = new FakeSimLink(recording.StateAt(start, 0), airspace: new SimAirspace(sites.Where(s => Recording.IsInSim(s.Id))));

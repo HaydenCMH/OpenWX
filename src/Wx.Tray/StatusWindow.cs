@@ -16,6 +16,8 @@ internal sealed class StatusWindow : Form
     private readonly TickChoice volumetric = new("Volumetric: one sky, with all cloud layers");
     private readonly TickChoice legacy = new("Legacy: weather differs from place to place");
     private readonly TickOption realTime = new("Keep P3D on the real time, wherever the aircraft is");
+    private readonly TickOption thinner = new("Thinner clouds, by changing P3D's own cloud settings");
+    private readonly Label cutState = new() { AutoSize = true, ForeColor = Theme.Muted, Margin = new Padding(3, 4, 3, 0) };
     private readonly OutlineButton toggle = new("Start live weather");
     private readonly TextBox history = new()
     {
@@ -27,11 +29,11 @@ internal sealed class StatusWindow : Form
     private readonly Queue<string> lines = [];
     private bool showing;
 
-    public StatusWindow(Depiction depiction, bool syncTime)
+    public StatusWindow(Depiction depiction, bool syncTime, bool thinClouds)
     {
         Theme.Apply(this);
         Text = "P3D Live Weather";
-        ClientSize = new Size(600, 720);
+        ClientSize = new Size(600, 780);
         MinimumSize = new Size(LeastWidth, 0);
         StartPosition = FormStartPosition.CenterScreen;
         MaximizeBox = false;
@@ -57,10 +59,18 @@ internal sealed class StatusWindow : Form
                 SyncTimeChosen?.Invoke(realTime.Checked);
             }
         };
+        ShowThinClouds(thinClouds);
+        thinner.CheckedChanged += (_, _) =>
+        {
+            if (!showing)
+            {
+                ThinCloudsChosen?.Invoke(thinner.Checked);
+            }
+        };
         toggle.Click += (_, _) => ToggleAsked?.Invoke();
 
         var clouds = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false };
-        clouds.Controls.AddRange([volumetric, legacy, new Label { Text = "Must match the clouds chosen in P3D's own settings.", AutoSize = true, ForeColor = Theme.Muted, Margin = new Padding(3, 4, 3, 0) }]);
+        clouds.Controls.AddRange([volumetric, legacy, new Label { Text = "Must match the clouds chosen in P3D's own settings.", AutoSize = true, ForeColor = Theme.Muted, Margin = new Padding(3, 4, 3, 8) }, thinner, cutState]);
 
         var time = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false };
         time.Controls.AddRange([realTime, new Label { Text = "Works while live weather is on. Turn it off to fly at another time.", AutoSize = true, ForeColor = Theme.Muted, Margin = new Padding(3, 4, 3, 0) }]);
@@ -91,6 +101,17 @@ internal sealed class StatusWindow : Form
 
     public event Action<bool>? SyncTimeChosen;
 
+    public event Action<bool>? ThinCloudsChosen;
+
+    public static string Describe(bool thinClouds, CloudCutState cut) => (thinClouds, cut) switch
+    {
+        (true, CloudCutState.InPlace) => "P3D is set for thinner clouds. Your own settings are kept.",
+        (false, CloudCutState.InPlace) => "P3D has your own cloud settings.",
+        (_, CloudCutState.WaitingForSimToClose) => "Close P3D, wait a few seconds and start it again to apply this.",
+        (_, CloudCutState.Blocked) => "P3D's cloud settings cannot be changed right now. Trying again.",
+        _ => "P3D's cloud settings were not found or look different, so they are left alone.",
+    };
+
     public void ShowDepiction(Depiction depiction)
     {
         showing = true;
@@ -103,6 +124,19 @@ internal sealed class StatusWindow : Form
         showing = true;
         realTime.Checked = on;
         showing = false;
+    }
+
+    public void ShowThinClouds(bool on)
+    {
+        showing = true;
+        thinner.Checked = on;
+        showing = false;
+    }
+
+    public void ShowCut(bool thinClouds, CloudCutState cut)
+    {
+        cutState.Text = Describe(thinClouds, cut);
+        cutState.ForeColor = cut == CloudCutState.InPlace ? Theme.Muted : Theme.Accent;
     }
 
     public void ShowStatus(WeatherStatus status, bool isOn, DateTimeOffset now)
