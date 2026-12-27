@@ -13,6 +13,9 @@ public static class ConfigFile
     /// <exception cref="JsonException">The file is not valid, and was left as it is.</exception>
     public static void SaveSyncTime(string path, bool syncTime) => Save(path, nameof(EngineOptions.SyncTime), syncTime);
 
+    /// <exception cref="JsonException">The file is not valid, and was left as it is.</exception>
+    public static void SaveThinClouds(string path, bool thinClouds) => Save(path, nameof(EngineOptions.ThinClouds), thinClouds);
+
     private static void Save(string path, string name, JsonNode value)
     {
         var root = File.Exists(path) ? JsonNode.Parse(File.ReadAllText(path)) as JsonObject ?? throw new JsonException($"{path} does not hold settings.") : [];

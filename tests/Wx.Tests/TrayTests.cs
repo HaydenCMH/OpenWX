@@ -146,6 +146,9 @@ public sealed class TrayTests : IDisposable
         Assert.Equal((12, Depiction.SingleField), (EngineOptions.Load(path).MaxStations, EngineOptions.Load(path).Depiction));
         Assert.False(EngineOptions.Load(path).SyncTime); // Off unless asked for.
         ConfigFile.SaveSyncTime(path, true);
+        Assert.True(EngineOptions.Load(path).ThinClouds); // On unless turned off.
+        ConfigFile.SaveThinClouds(path, false);
+        Assert.False(EngineOptions.Load(path).ThinClouds);
         Assert.Equal((true, Depiction.SingleField), (EngineOptions.Load(path).SyncTime, EngineOptions.Load(path).Depiction));
         Assert.Contains("\"Mine\"", File.ReadAllText(path), StringComparison.Ordinal);
 
@@ -172,9 +175,14 @@ public sealed class TrayTests : IDisposable
     {
         var (data, addOn) = (Path.Combine(folder, "data"), Path.Combine(folder, "add-ons", "ours"));
         var shortcut = Path.Combine(folder, "Start", "P3D Live Weather.lnk");
+        var (clouds, simRuns) = (Path.Combine(folder, "clouds.cfg"), false);
+        var cut = new CloudCut(clouds, Path.Combine(data, "clouds.original.cfg"), () => simRuns);
         using var registry = PrivateRegistry();
-        var setup = new Installation(data, addOn, new WindowsEntries(shortcut, registry));
+        var setup = new Installation(data, addOn, new WindowsEntries(shortcut, registry), cut);
         var version = 1;
+        const string TheirClouds = "[Stratus]\ndistribution_base_layer = 0.5\ndistribution_transition = 0.25\nupper_density = 0.25\n[Cumulus]\ndistribution_base_layer = 0.5\ndistribution_transition = 0.25\nupper_density = 0.75\n";
+        File.WriteAllText(clouds, TheirClouds);
+        Assert.Equal(CloudCutState.InPlace, cut.Follow(wanted: true));
         Assert.False(setup.IsInstalled);
         setup.Install(Open, "1.2.3");
         Assert.True(setup.IsInstalled);
@@ -205,7 +213,14 @@ public sealed class TrayTests : IDisposable
 
         File.WriteAllText(Path.Combine(data, "config.json"), "{}");
         File.WriteAllText(Path.Combine(addOn, "note.txt"), "the user's");
+        cut.Follow(wanted: true); // The attempt that failed above had put it back already.
+        simRuns = true;
+        Assert.Contains("Close Prepar3D", Assert.Throws<SetupException>(() => setup.Uninstall(alsoData: false, null)).Message, StringComparison.Ordinal);
+        Assert.True(setup.IsInstalled);
+        Assert.True(cut.IsApplied);
+        simRuns = false;
         setup.Uninstall(alsoData: false, null);
+        Assert.Equal(TheirClouds, File.ReadAllText(clouds));
         Assert.False(setup.IsInstalled);
         Assert.False(File.Exists(shortcut));
         Assert.Null(registry.OpenSubKey(WindowsEntries.KeyPath));
@@ -228,7 +243,7 @@ public sealed class TrayTests : IDisposable
     {
         var data = Path.Combine(folder, "odd & 100% name", "P3DLiveWeather");
         using var registry = PrivateRegistry();
-        var setup = new Installation(data, Path.Combine(folder, "add-ons", "ours"), new WindowsEntries(Path.Combine(folder, "a.lnk"), registry));
+        var setup = new Installation(data, Path.Combine(folder, "add-ons", "ours"), new WindowsEntries(Path.Combine(folder, "a.lnk"), registry), new CloudCut(Path.Combine(folder, "none.cfg"), Path.Combine(folder, "none.original.cfg"), () => false));
         setup.Install(name => new MemoryStream(Encoding.UTF8.GetBytes(name)), "1.2.3");
         System.Diagnostics.Process? remover;
         using (new FileStream(setup.AppPath, FileMode.Open, FileAccess.Read, FileShare.Read))
@@ -258,7 +273,7 @@ public sealed class TrayTests : IDisposable
         {
             try
             {
-                using var window = new StatusWindow(Depiction.StationGrid, syncTime: false) { TopLevel = false };
+                using var window = new StatusWindow(Depiction.StationGrid, syncTime: false, thinClouds: true) { TopLevel = false };
                 var chosen = new List<Depiction>();
                 window.DepictionChosen += chosen.Add;
                 window.Visible = true;
@@ -275,6 +290,7 @@ public sealed class TrayTests : IDisposable
                     },
                     isOn: true,
                     Now);
+                window.ShowCut(thinClouds: true, CloudCutState.WaitingForSimToClose);
                 window.AddLog(Now, "Connected to Prepar3D.");
                 window.PerformLayout();
                 Draw(window, "status-window.png");
@@ -304,7 +320,14 @@ public sealed class TrayTests : IDisposable
                 window.SyncTimeChosen += synced.Add;
                 window.ShowSyncTime(true);
                 Assert.Empty(synced);
-                All(window).OfType<System.Windows.Forms.CheckBox>().Single().Checked = false;
+                var thinner = new List<bool>();
+                window.ThinCloudsChosen += thinner.Add;
+                var boxes = All(window).OfType<System.Windows.Forms.CheckBox>().ToArray();
+                Assert.Equal([true, true], boxes.Select(b => b.Checked));
+                boxes.Single(b => b.Text.StartsWith("Keep P3D", StringComparison.Ordinal)).Checked = false;
+                Assert.Equal((1, 0), (synced.Count, thinner.Count));
+                boxes.Single(b => b.Text.StartsWith("Thinner", StringComparison.Ordinal)).Checked = false;
+                Assert.Equal([false], thinner);
                 Assert.Equal([false], synced);
                 Assert.Equal([Depiction.StationGrid], chosen); // Told once, not once for each of the two.
             }

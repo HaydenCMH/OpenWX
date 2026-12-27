@@ -35,6 +35,11 @@ public static class VolumetricLayers
     private const int MiddleDeckOktas = 2;
     private const int MostMiddleDecks = 2;
 
+    // With its upper part cut off in P3D's settings (CloudCut), flat cloud is drawn as deep as asked for, less a part.
+    private const double LeastCutDepthM = 2500 * Units.MetresPerFoot;
+    private const double MostCutDepthM = 5000 * Units.MetresPerFoot;
+    private const double CutAwayM = 2000 * Units.MetresPerFoot;
+
     // Layers may not overlap.
     private const double RoomM = 90;
     private const double GapM = 30;
@@ -56,29 +61,41 @@ public static class VolumetricLayers
     /// below and inside. Thin flat cloud still looks solid from above, and lets the light through. The highest is drawn
     /// up to the real top, though it is asked for lower. See "The thicker an overcast" in docs/sim-findings.md.
     /// </summary>
-    public static IReadOnlyList<CloudLayer> WithLight(IReadOnlyList<CloudLayer> clouds)
+    /// <param name="areCut">Whether P3D cuts flat cloud. Then each deck has the depth it is drawn with, see <see cref="ForCut"/>.</param>
+    public static IReadOnlyList<CloudLayer> WithLight(IReadOnlyList<CloudLayer> clouds, bool areCut = false)
     {
+        var (deepestM, drawnM, stepM, lowM, thinM) = areCut
+            ? (MostCutDepthM, LeastCutDepthM, MostCutDepthM, MostCutDepthM, LeastCutDepthM)
+            : (DeepDeckM, DrawnDepthM, DeckStepM, LowDeckDepthM, ThinDeckDepthM);
         var layers = new List<CloudLayer>();
         foreach (var cloud in clouds)
         {
-            if (cloud.Type != CloudType.ST || cloud.TopM is not { } topM || topM - cloud.BaseM <= DeepDeckM)
+            if (cloud.Type != CloudType.ST || cloud.TopM is not { } topM || topM - cloud.BaseM <= deepestM)
             {
                 layers.Add(cloud);
                 continue;
             }
 
-            var riseM = topM - DrawnDepthM - cloud.BaseM;
-            var steps = Math.Min((int)Math.Ceiling(riseM / DeckStepM), MostMiddleDecks + 1);
-            layers.Add(cloud with { TopM = cloud.BaseM + Math.Min(LowDeckDepthM, (riseM / steps) - GapM) });
+            var riseM = topM - drawnM - cloud.BaseM;
+            var steps = Math.Min((int)Math.Ceiling(riseM / stepM), MostMiddleDecks + 1);
+            layers.Add(cloud with { TopM = cloud.BaseM + Math.Min(lowM, (riseM / steps) - GapM) });
             for (var i = 1; i <= steps; i++)
             {
                 var baseM = cloud.BaseM + (riseM * i / steps);
-                layers.Add(cloud with { Oktas = i == steps ? TopDeckOktas : MiddleDeckOktas, BaseM = baseM, TopM = baseM + ThinDeckDepthM });
+                layers.Add(cloud with { Oktas = i == steps ? TopDeckOktas : MiddleDeckOktas, BaseM = baseM, TopM = baseM + thinM });
             }
         }
 
         return layers;
     }
+
+    /// <summary>
+    /// Flat cloud with the depth to ask for, so that P3D draws the one it has. Measured from 7,000 ft, drawn 2,500 ft deep,
+    /// to 12,000 ft, drawn 5,000 ft deep. Asked for less it falls apart, and for more it grows blocks on top. What is asked
+    /// for may reach into the layer above, which P3D takes.
+    /// </summary>
+    public static IReadOnlyList<CloudLayer> ForCut(IReadOnlyList<CloudLayer> clouds) =>
+        [.. clouds.Select(c => c is { Type: CloudType.ST, TopM: { } topM } ? c with { TopM = c.BaseM + CutAwayM + (2 * Math.Clamp(topM - c.BaseM, LeastCutDepthM, MostCutDepthM)) } : c)];
 
     /// <summary>
     /// The same heaps with their tops drawn as low as P3D can. It draws their bottom in the middle of the step the base

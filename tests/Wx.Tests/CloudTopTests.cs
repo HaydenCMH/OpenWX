@@ -192,6 +192,51 @@ public class CloudTopTests
         Assert.All(layers.Zip(layers.Skip(1)), p => Assert.True(p.First.TopM < p.Second.BaseM));
     }
 
+    /// <summary>Pictures at Lihue with the cut in P3D's settings: asked for 7,000, 9,000 and 12,000 ft, drawn about 2,500, 3,500 and 5,000 ft.</summary>
+    [Theory]
+    [InlineData(1000, 7000)] // The thinnest that holds together.
+    [InlineData(2500, 7000)]
+    [InlineData(3500, 9000)]
+    [InlineData(5000, 12000)]
+    public void CutFlatCloudIsAskedForDeeper(int feet, int asked)
+    {
+        CloudLayer[] real = [new(CloudType.ST, 8, 1000, TopM: 1000 + (feet * 0.3048)), new(CloudType.CU, 5, 6000, TopM: 7000)];
+        var sent = VolumetricLayers.ForCut(real);
+        Assert.Equal(asked, (sent[0].TopM!.Value - 1000) / 0.3048, 3);
+        Assert.Equal(real[1], sent[1]);
+    }
+
+    /// <summary>In feet above the base. Every deck gets a depth that P3D can draw, and the highest ends at the real top.</summary>
+    [Theory]
+    [InlineData(5000, "8:0-5000")]
+    [InlineData(5200, "8:0-2602 3:2700-5200")]
+    [InlineData(12000, "8:0-4652 2:4750-7250 3:9500-12000")]
+    public void DeepCutOvercastIsStacked(int feet, string expected)
+    {
+        var layers = VolumetricLayers.WithLight([new(CloudType.ST, 8, 0, TopM: feet * 0.3048)], areCut: true);
+        Assert.Equal(expected, string.Join(' ', layers.Select(l => $"{l.Oktas}:{l.BaseM / 0.3048:F0}-{l.TopM / 0.3048:F0}")));
+    }
+
+    [Fact]
+    public void TheEngineAsksForMoreOnlyIfP3DCuts()
+    {
+        var real = Depth(false);
+        Assert.InRange(real, 100, 5000); // One deck either way, so the two can be compared.
+        Assert.Equal(2000 + (2 * Math.Max(real, 2500)), Depth(true), 3);
+
+        static double Depth(bool cut)
+        {
+            var options = new EngineOptions();
+            var engine = new WeatherEngine(options, new SingleField(options)) { CloudsAreCut = cut };
+            var world = GribTests.State(GribTests.Sample009);
+            var text = "METAR KAAA 232100Z 00000KT 10SM OVC055 20/10 A2980";
+            var now = new DateTimeOffset(2026, 12, 23, 21, 0, 0, TimeSpan.Zero);
+            engine.Update([new SurfaceReport(MetarParser.Parse(text).Metar, GeoPoint.FromDegrees(32.9, -97), 200, now, text)], new ModelAtmosphere(world, world));
+            var layer = Enumerable.Range(0, 10).SelectMany(s => engine.Step(now.AddSeconds(s), Here)).OfType<SimCommand.SetObservation>().Last().Clouds[0];
+            return (layer.TopM!.Value - layer.BaseM) / 0.3048;
+        }
+    }
+
     /// <summary>Pictures at Lihue: any base from 2,200 to 4,100 ft gave the same bottom, and 4,300 to 6,000 ft the next.</summary>
     [Theory]
     [InlineData(CloudType.CU, "1219-1829", "685-1295")] // 4,000 to 6,000 ft.

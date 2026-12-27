@@ -17,13 +17,17 @@ internal sealed class TrayApp : ApplicationContext
     private readonly Action<string> log;
     private readonly Dictionary<Color, Icon> icons = [];
     private bool busy;
+    private readonly Func<bool, CloudCutState> followCut;
+    private bool thinClouds;
+    private CloudCutState? cut;
     private bool told;
 
-    public TrayApp(Func<Action<WeatherStatus>, Action<string>, CancellationToken, Task> run, Func<Depiction> loadDepiction, Action<Depiction> saveDepiction, bool syncTime, Action<bool> saveSyncTime, Action<string> writeLog)
+    public TrayApp(Func<Action<WeatherStatus>, Action<string>, CancellationToken, Task> run, Func<Depiction> loadDepiction, Action<Depiction> saveDepiction, bool syncTime, Action<bool> saveSyncTime, bool thinClouds, Action<bool> saveThinClouds, Func<bool, CloudCutState> followCut, Action<string> writeLog)
     {
-        window = new StatusWindow(loadDepiction(), syncTime);
+        window = new StatusWindow(loadDepiction(), syncTime, thinClouds);
         _ = window.Handle; // Made now, so that other threads can hand it work.
         this.saveDepiction = saveDepiction;
+        (this.thinClouds, this.followCut) = (thinClouds, followCut);
         log = text =>
         {
             writeLog(text);
@@ -48,6 +52,7 @@ internal sealed class TrayApp : ApplicationContext
         window.ToggleAsked += () => Do(ToggleAsync);
         window.DepictionChosen += chosen => Do(() => ChangeDepictionAsync(chosen, loadDepiction));
         window.SyncTimeChosen += chosen => ChangeSyncTime(chosen, saveSyncTime);
+        window.ThinCloudsChosen += chosen => ChangeThinClouds(chosen, saveThinClouds);
         refresh.Tick += (_, _) => Refresh();
         refresh.Start();
         log("Started.");
@@ -101,6 +106,8 @@ internal sealed class TrayApp : ApplicationContext
 
         icon.Icon = image;
         icon.Text = $"P3D Live Weather\n{status.Headline}"; // Up to 127 characters.
+
+        FollowCut();
 
         // Said once, as the window is usually hidden in flight.
         if (status.State == WeatherState.LeftAlone && !told)
@@ -156,6 +163,33 @@ internal sealed class TrayApp : ApplicationContext
         {
             log($"The setting was not saved: {exception.Message}");
             window.ShowSyncTime(!chosen);
+        }
+    }
+
+    private void ChangeThinClouds(bool chosen, Action<bool> save)
+    {
+        try
+        {
+            save(chosen);
+            (thinClouds, cut) = (chosen, null);
+            FollowCut();
+        }
+        catch (Exception exception) when (exception is System.Text.Json.JsonException or IOException or UnauthorizedAccessException)
+        {
+            log($"The setting was not saved: {exception.Message}");
+            window.ShowThinClouds(!chosen);
+        }
+    }
+
+    /// <summary>P3D may be closed at any time, and only then can its cloud settings change. Looking costs a few milliseconds.</summary>
+    private void FollowCut()
+    {
+        var now = followCut(thinClouds);
+        if (now != cut)
+        {
+            cut = now;
+            window.ShowCut(thinClouds, now);
+            log(StatusWindow.Describe(thinClouds, now));
         }
     }
 

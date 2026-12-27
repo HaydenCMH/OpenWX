@@ -306,6 +306,8 @@ Seen in window captures (about 20:30-20:45Z), nine stations 10 NM apart, aircraf
 
 ### Thin layers, through VolumetricClouds.cfg
 
+The app now uses this, see `CloudCut` and `VolumetricLayers.ForCut`.
+
 5.4.9.28482, 2026-12-27, PHLI by day, layers through the add-on from 4,301 ft, aircraft held at 5 to 9 heights per sky, judged from pictures. So depths are within some 500-1,000 ft. P3D keeps this file in `%APPDATA%\Lockheed Martin\Prepar3D v5`, explains its settings in it, and has a section per cloud type. We changed it with P3D closed and started P3D again each time. **P3D does not read it again while it runs**, not even when a new sky is sent. A flight reload was not tried.
 
 - **Edges and the drawing grid do not set the least depth.** `fractal_amplitude`, `edge_worley_noise` and `base_noise_factor` 0, `diffusivity` 0.1 and `render_grid_z_km_*` 0.05: smoother, blockier cloud, but `8ST` and `5CU` of 1,000 ft still ended about 7,000 ft above their base.

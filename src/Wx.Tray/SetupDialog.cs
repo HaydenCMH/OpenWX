@@ -18,7 +18,7 @@ internal static class SetupDialog
     {
         var (chosen, _) = QuestionWindow.Ask(
             $"P3D Live Weather {Version}",
-            "Real weather for Prepar3D v5. It installs for you only, and changes none of P3D's own files.\n\nClose Prepar3D before you install or uninstall.",
+            "Real weather for Prepar3D v5. It installs for you only.\n\nFor thinner clouds, the app changes six values in P3D's cloud settings (VolumetricClouds.cfg). It keeps a copy, puts them back when you turn that off or uninstall, and touches no other file of P3D.\n\nClose Prepar3D before you install or uninstall.",
             null,
             installation.IsInstalled ? [Start, Update, Remove, Cancel] : [Install, Cancel]);
         if (chosen == Start)
@@ -71,7 +71,7 @@ internal static class SetupDialog
     {
         var (chosen, alsoData) = QuestionWindow.Ask(
             "Uninstall P3D Live Weather?",
-            "This removes the app and its add-on for Prepar3D.",
+            "This removes the app and its add-on for Prepar3D, and puts your own cloud settings back.",
             "Also remove settings, the log and downloaded weather",
             Remove,
             Cancel);

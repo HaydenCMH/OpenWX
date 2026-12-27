@@ -44,6 +44,9 @@ public sealed record EngineOptions
     /// <summary>Keeps the sim's clock on real time, so that it is the real local time wherever the aircraft is.</summary>
     public bool SyncTime { get; init; }
 
+    /// <summary>Lets P3D draw thinner clouds, by changing its own cloud settings while it is closed.</summary>
+    public bool ThinClouds { get; init; } = true;
+
     public RateLimits Limits { get; init; } = new();
 
     /// <summary>Reads config.json if there is one, else uses the defaults.</summary>

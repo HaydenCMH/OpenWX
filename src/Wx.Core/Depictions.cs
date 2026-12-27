@@ -15,6 +15,7 @@ public sealed record StationPlan(WeatherColumn Air, IReadOnlyList<PlannedStation
 /// <param name="Starting">The first plan, or the first after the aircraft jumped. Nothing need be kept from before.</param>
 /// <param name="NewData">The METARs or the model changed since the last plan.</param>
 /// <param name="IsMissing">Whether the sim said it has no such station.</param>
+/// <param name="CloudsAreCut">Whether P3D's settings let it draw thin flat cloud.</param>
 public sealed record PlanRequest(
     WeatherField Field,
     GeoPoint Position,
@@ -24,7 +25,8 @@ public sealed record PlanRequest(
     DateTimeOffset Time,
     bool Starting,
     bool NewData,
-    Func<string, bool> IsMissing);
+    Func<string, bool> IsMissing,
+    bool CloudsAreCut = false);
 
 /// <summary>How the weather is spread over P3D's stations.</summary>
 public interface IDepictionStrategy
@@ -105,7 +107,7 @@ public sealed class SingleField(EngineOptions options) : IDepictionStrategy
             Clouds = VolumetricLayers.WithLight(request.Field.WithTops(
                 request.Position,
                 request.GroundAltitudeM,
-                VolumetricLayers.WithGaps(request.Field.SkyFor(request.Position, request.GroundAltitudeM, request.AltitudeM - request.GroundAltitudeM)))),
+                VolumetricLayers.WithGaps(request.Field.SkyFor(request.Position, request.GroundAltitudeM, request.AltitudeM - request.GroundAltitudeM))), request.CloudsAreCut),
             HazeTopM = Math.Ceiling((request.GroundAltitudeM + HazeAboveGroundM) / HazeStepM) * HazeStepM,
         };
         if (shown is null || request.Starting)

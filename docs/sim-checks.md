@@ -77,6 +77,14 @@ The rest was seen on 2026-12-24 at KMIE, with the aircraft held still: tops and 
 - **Then:** stop and start the weather, switch the cloud setting and back, close the window and open it from the icon, start the app twice, close P3D and start it again, exit.
 - **Setup again:** with P3D running, "Update or repair" with the same version works. Uninstall with P3D open says to close it. Uninstall once from setup and once from Windows' list of installed apps. Afterwards the shortcut, the entry, the app and the add-on folder are gone, and settings are still there.
 
+## M5-8: thinner clouds — waiting on the sim, then on the user
+
+- **Done:** the cut of `ST` and of `CB` was seen in pictures at PHLI (see "Thin layers" in sim-findings.md). The app's own file and the layers it sends with it were only tested offline.
+- **Before:** app 0.7.0 or later, "Thinner clouds" ticked, P3D closed and started again until the line below the box says it is set.
+- **Not seen in P3D yet:** the mild cut on `CU`, towers of 12,000 ft and more, overcast deeper than 5,000 ft sent as several cut decks (`2ST` and `3ST` above `8ST`), its colour from below, and rain.
+- **Look for:** does a thin overcast end where the app says? Do FEW, SCT and BKN look natural, and do close layers stay apart? Is deep overcast grey, without wide clear gaps between its decks? Does rain still fall?
+- **Then:** untick it, restart P3D: the clouds are as before. Uninstall: `VolumetricClouds.cfg` is as it was.
+
 ## M5-7: the sim's clock on real time — works parked, waiting on the user in flight
 
 - **Done:** measured parked at KRND on 2026-12-24 with `wxctl run --sync-time true` (see "Date and time" in sim-findings.md). Large and small corrections, date, local time and daylight saving are right.
