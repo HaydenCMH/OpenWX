@@ -182,10 +182,10 @@ When P3D does something the docs do not say, add a line to `docs/sim-findings.md
 Finish one before starting the next. Each ends with its exit check passing, a merge to `main` and a tag.
 
 - **M0 Spike, M1 Surface, M2 Aloft, M3 Smooth, M4 Robust:** done, merged and tagged `m0` to `m4`. Checks that still need the user in flight are in `docs/sim-checks.md`.
-- **M5 Product.** In this order:
-  1. Cloud layers and tops with volumetric clouds. Built on `m5-cloud-tops`; merges once a long flight goes well.
-  2. Tray UI, settings, and an installer that includes the add-on. Built on `m5-tray`; its check with P3D is M5-2 in `docs/sim-checks.md`.
-  3. Icing and turbulence, with SIGMETs. Built on `m5-hazards`. Turbulence is measured in flight; P3D never made ice from the icing we send. Its check is M5-6 in `docs/sim-checks.md`.
+- **M5 Product.** Steps 1 to 3 are merged to `main` as version 0.6.0. The tag `m5` waits for step 4.
+  1. Cloud layers and tops with volumetric clouds. Done.
+  2. Tray UI, settings, and an installer that includes the add-on. Done. What is left to check is M5-2 in `docs/sim-checks.md`.
+  3. Icing and turbulence, with SIGMETs. Done. Turbulence is measured in flight; P3D never made ice from the icing we send. Stronger turbulence still needs the user in flight, M5-6 in `docs/sim-checks.md`.
   4. Historical weather.
 
 ## Git (local only)
