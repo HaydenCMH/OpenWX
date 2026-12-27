@@ -80,6 +80,7 @@ The rest was seen on 2026-12-24 at KMIE, with the aircraft held still: tops and 
 ## M5-7: the sim's clock on real time — works parked, waiting on the user in flight
 
 - **Done:** measured parked at KRND on 2026-12-24 with `wxctl run --sync-time true` (see "Date and time" in sim-findings.md). Large and small corrections, date, local time and daylight saving are right.
+- **Flown:** PHNL to PHLI on 2026-12-27, 00:21Z to 01:20Z, app 0.6.0. By the log it took 5 h off the clock at the start, corrected 40 s a minute later, and needed nothing more. One time zone only.
 - **Before:** live weather on, "Keep P3D on the real time" ticked in the app. Best ticked at the gate, as a large jump stops P3D for up to 15 s.
 - **Look for:** does a long flight across time zones stay on the right local time, without a stop? Are light and season right?
 - **Then:** pause for two minutes and go on: it catches up. Fly at 4x: it stays out of the way until back at 1x. Untick it and set another time: it stays.
@@ -87,6 +88,7 @@ The rest was seen on 2026-12-24 at KMIE, with the aircraft held still: tops and 
 ## M5-6: turbulence — measured in flight, waiting on the user
 
 - **Done:** Claude flew a light aircraft and the F-35 through every level, and with the real program (see "Turbulence and icing" in sim-findings.md). Levels are now sent one higher than their names, as P3D's are weak.
+- **Flown:** PHNL to PHLI on 2026-12-27, no errors in the log and no crash. The weather then called for light turbulence at most, around the clouds below 7,000 ft, so stronger levels are still untried by the user.
 - **Where:** app 0.6.0 or later. `wxctl plan --lat .. --lon .. --alt ..` names any SIGMET there. The letter after each height in the string is its turbulence. Cruise through an `H`, climb through heaped cloud, and land in 25 kt of wind or more.
 - **Look for:** is it bearable for minutes, with the autopilot on, and does the autopilot hold? Too weak or too strong? Does it come and go gradually?
 - **Icing:** P3D stores it, but no ice formed in any of our tests. If ice ever builds up in cold cloud, on any aircraft, note which one.
