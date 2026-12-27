@@ -53,7 +53,7 @@ internal sealed class LiveCommands(SourceOptions sources, EngineOptions options,
                 output.WriteLine(command is SimCommand.SetObservation c ? c.Text : command);
                 if (command is SimCommand.SetObservation { Clouds: { Count: > 0 } clouds })
                 {
-                    output.WriteLine($"  layers for our add-on, with derived tops, {(engine.CloudsAreCut ? "with P3D's clouds cut: heaps lowered to where it draws their tops right, and flat cloud asked for 2,000 ft more than twice as deep as it is drawn" : "heaps and thin upper decks lowered to where P3D draws their tops right (flat cloud at least 6,600 ft deep)")}: {string.Join(", ", clouds.Where(l => l.BaseM < VolumetricLayers.FillerBaseM).Select(l => $"{l.Oktas}{l.Type} {l.BaseM / Units.MetresPerFoot:F0}-{l.TopM / Units.MetresPerFoot:F0} ft, icing {l.Icing}"))}");
+                    output.WriteLine($"  layers for our add-on, with derived tops, {(engine.CloudsAreCut ? "with P3D's clouds cut: heaps lowered to where it draws their tops right, and flat cloud put on P3D's height steps and asked for deeper than it is drawn, 7,000 ft for 2,500 and 12,000 for 5,000" : "heaps and thin upper decks lowered to where P3D draws their tops right (flat cloud at least 6,600 ft deep)")}: {string.Join(", ", clouds.Where(l => l.BaseM < VolumetricLayers.FillerBaseM).Select(l => $"{l.Oktas}{l.Type} {l.BaseM / Units.MetresPerFoot:F0}-{l.TopM / Units.MetresPerFoot:F0} ft, icing {l.Icing}"))}");
                 }
             }
         }

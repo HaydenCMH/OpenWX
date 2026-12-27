@@ -79,7 +79,8 @@ The rest was seen on 2026-12-24 at KMIE, with the aircraft held still: tops and 
 
 ## M5-8: thinner clouds — stills done, waiting on the user in flight
 
-- **Done:** photographed at PHLI on 2026-12-27 with the app's cut and the layers its code makes (see "Thin layers" in sim-findings.md): thin and deep overcast, FEW, SCT and BKN, close layers, a tower, and rain. These were test skies. The app itself has not run with the cut yet.
+- **Done:** photographed at PHLI on 2026-12-27 with the app's cut and the layers its code makes (see "Thin layers" in sim-findings.md): thin and deep overcast, FEW, SCT and BKN, close layers, a tower, and rain. These were test skies.
+- **App 0.7.0 with the cut**, parked at KTYS on 2026-12-27, 17:04Z: it changed the file before P3D started and kept the right backup. Wind, temperature, visibility and rain matched the METAR (`04005KT 9SM -RA SCT008 BKN033 OVC042 03/02`), under dark broken-looking cloud. Not seen from the air yet.
 - **Before:** app 0.7.0 or later, "Thinner clouds" ticked, P3D closed and started again until the line below the box says it is set.
 - **Look for:** does a thin overcast end where the app says? Do FEW, SCT and BKN look natural, and do close layers stay apart? Is deep overcast grey, without wide clear gaps between its decks? Does rain still fall?
 - **Then:** untick it, restart P3D: the clouds are as before. Uninstall: `VolumetricClouds.cfg` is as it was.
