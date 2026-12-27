@@ -10,7 +10,8 @@ namespace Wx.App;
 /// </summary>
 /// <param name="connect">Throws <see cref="SimDisconnectedException"/> while there is no sim.</param>
 /// <param name="load">Gets the newest data. Called again and again, off the engine's thread.</param>
-public sealed class WeatherHost(Func<Task<ISimLink>> connect, WeatherEngine engine, Func<CancellationToken, Task<WeatherData>> load, TimeProvider clock, Action<string> log)
+/// <param name="syncTime">Whether to keep the sim's clock on real time. Asked every second, so it can change at any time.</param>
+public sealed class WeatherHost(Func<Task<ISimLink>> connect, WeatherEngine engine, Func<CancellationToken, Task<WeatherData>> load, TimeProvider clock, Action<string> log, Func<bool>? syncTime = null)
     : IAsyncDisposable
 {
     private static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(1);
@@ -20,6 +21,7 @@ public sealed class WeatherHost(Func<Task<ISimLink>> connect, WeatherEngine engi
     private static readonly TimeSpan Forgotten = TimeSpan.FromSeconds(5);
 
     private readonly CancellationTokenSource stopLoading = new();
+    private readonly ClockSync clockSync = new();
     private ISimLink? link;
     private Task<WeatherData>? loading;
     private bool waiting;
@@ -34,6 +36,15 @@ public sealed class WeatherHost(Func<Task<ISimLink>> connect, WeatherEngine engi
     public AircraftState? Aircraft { get; private set; }
 
     public bool IsConnected => link is not null;
+
+    /// <summary>The weather in use. Null until the first download.</summary>
+    public WeatherData? Data { get; private set; }
+
+    /// <summary>What is wrong with the newest data, or nothing.</summary>
+    public string Problem { get; private set; } = "";
+
+    /// <summary>Whether our add-on in P3D answers. Null while that is not known.</summary>
+    public bool? AddOnWorks { get; private set; }
 
     /// <summary>True while data is on its way.</summary>
     public bool IsLoading => loading is { IsCompleted: false };
@@ -105,6 +116,8 @@ public sealed class WeatherHost(Func<Task<ISimLink>> connect, WeatherEngine engi
                 {
                     await link.SendAsync(command).WaitAsync(cancellation).ConfigureAwait(false);
                 }
+
+                await SyncTimeAsync(link, Aircraft.SimRate, cancellation).ConfigureAwait(false);
             }
         }
         catch (SimDisconnectedException)
@@ -141,6 +154,7 @@ public sealed class WeatherHost(Func<Task<ISimLink>> connect, WeatherEngine engi
         {
             link = await connect().WaitAsync(cancellation).ConfigureAwait(false);
             engine.Restart();
+            clockSync.Restart();
             waiting = false;
             log("Connected to Prepar3D.");
         }
@@ -155,20 +169,45 @@ public sealed class WeatherHost(Func<Task<ISimLink>> connect, WeatherEngine engi
         }
     }
 
+    private async Task SyncTimeAsync(ISimLink sim, double simRate, CancellationToken cancellation)
+    {
+        if (syncTime?.Invoke() != true)
+        {
+            clockSync.Restart();
+            return;
+        }
+
+        var hadGivenUp = clockSync.GaveUp;
+        if (clockSync.Step(clock.GetUtcNow(), simRate) is { } set)
+        {
+            await sim.SendAsync(set).WaitAsync(cancellation).ConfigureAwait(false);
+            log($"Set the sim's clock from {set.From:yyyy-MM-dd HH:mm:ss}Z to {set.To:yyyy-MM-dd HH:mm}Z.");
+        }
+        else if (clockSync.GaveUp && !hadGivenUp)
+        {
+            log("The sim's clock does not stay on real time, so we leave it alone until the next flight is loaded.");
+        }
+    }
+
     private async Task LoseSimAsync()
     {
         log("The sim has closed.");
         await link!.DisposeAsync().ConfigureAwait(false);
-        (link, Aircraft, connectAt) = (null, null, After(ConnectInterval));
+        (link, Aircraft, AddOnWorks, connectAt) = (null, null, null, After(ConnectInterval));
     }
 
     private void Handle(SimMessage message)
     {
         engine.Handle(message);
+        clockSync.Handle(message);
         switch (message)
         {
             case AircraftState state:
                 (Aircraft, seenAt) = (state, clock.GetTimestamp());
+                break;
+            case CloudTopsChanged tops:
+                AddOnWorks = tops.AreOurs;
+                log(tops.AreOurs ? "Setting the height of cloud tops." : "Our cloud add-on in P3D does not answer, so P3D decides how high clouds reach.");
                 break;
             case FlightLoaded:
                 log("A flight was loaded, so the weather is set again.");
@@ -190,7 +229,8 @@ public sealed class WeatherHost(Func<Task<ISimLink>> connect, WeatherEngine engi
         try
         {
             var data = await loading.ConfigureAwait(false);
-            engine.Update(data.Reports, data.Model);
+            engine.Update(data.Reports, data.Model, data.Sigmets);
+            Data = data;
             problem = string.Join("; ", data.Problems);
             summary = string.Join("; ", data.Problems.Select(p => p.Split(": ")[0]));
         }
@@ -205,6 +245,7 @@ public sealed class WeatherHost(Func<Task<ISimLink>> connect, WeatherEngine engi
         }
 
         loading = null;
+        Problem = problem;
         loadAt = After(problem.Length == 0 ? LoadInterval : RetryInterval);
         // The reason often differs from one try to the next, which is not worth a line each.
         if (summary != lastProblem)

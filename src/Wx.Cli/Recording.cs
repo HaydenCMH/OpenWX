@@ -1,17 +1,22 @@
 using System.Globalization;
 using System.IO.Compression;
+using System.Text;
+using System.Text.RegularExpressions;
 using Wx.Core;
 using Wx.Sim;
 
 namespace Wx.Cli;
 
 /// <summary>A track, and the weather data around it as it arrived that day.</summary>
-internal sealed class Recording
+internal sealed partial class Recording
 {
     public const string MetarHeader = "raw_text,station_id,observation_time,latitude,longitude,elevation_m,receipt_time";
 
     // How long after its nominal time each GFS run was complete. The 06Z and 12Z runs of the fixtures' day took 3 h 34-36 min.
     public static readonly TimeSpan ModelDelay = TimeSpan.FromMinutes(216);
+
+    // The SIGMETs were captured a day after the flights, so their times are moved back a day.
+    private const long SigmetsLateS = 86_400;
 
     private readonly List<ModelState> models;
 
@@ -23,6 +28,7 @@ internal sealed class Recording
         Sites = StationSiteReader.Complete(Rows($"{prefix}-sites.csv").Select(r => (r[0], GeoPoint.FromDegrees(Number(r[1]), Number(r[2])), (double?)Number(r[3]))));
         Metars = ReadMetars($"{prefix}-metars.csv.gz");
         ModelFiles = [.. Directory.EnumerateFiles(Path.GetDirectoryName(Path.GetFullPath(prefix))!, Path.GetFileName(prefix) + "-gfs-*.grib2").Order(StringComparer.Ordinal).Select(File.ReadAllBytes)];
+        SigmetFile = ReadSigmets(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(prefix))!, "sigmets.json.gz"));
         models = [.. ModelFiles.Select(f => new ModelState(GribDecoder.DecodeAll(f), levelsHpa))];
     }
 
@@ -34,6 +40,9 @@ internal sealed class Recording
     public IReadOnlyList<StationSite> Sites { get; }
 
     public IReadOnlyList<byte[]> ModelFiles { get; }
+
+    /// <summary>Real SIGMETs, as uncompressed JSON.</summary>
+    public byte[] SigmetFile { get; }
 
     /// <summary>P3D does not have every airport we know of. Around Des Moines it lacked most with a digit in their ID.</summary>
     public static bool IsInSim(string id) => !id.Any(char.IsAsciiDigit);
@@ -60,6 +69,16 @@ internal sealed class Recording
             .Select(g => (Earlier: g.LastOrDefault(m => m.ValidUtc <= now), Later: g.FirstOrDefault(m => m.ValidUtc > now)))
             .First(p => p is { Earlier: not null, Later: not null });
         return new ModelAtmosphere(pair.Earlier!, pair.Later!);
+    }
+
+    [GeneratedRegex(@"(?<=""validTime(From|To)"":\s*)\d+")]
+    private static partial Regex ValidTime();
+
+    private static byte[] ReadSigmets(string path)
+    {
+        using var reader = new StreamReader(new GZipStream(File.OpenRead(path), CompressionMode.Decompress));
+        return Encoding.UTF8.GetBytes(ValidTime().Replace(
+            reader.ReadToEnd(), m => (long.Parse(m.Value, CultureInfo.InvariantCulture) - SigmetsLateS).ToString(CultureInfo.InvariantCulture)));
     }
 
     private static List<(DateTimeOffset, SurfaceReport, string)> ReadMetars(string path)

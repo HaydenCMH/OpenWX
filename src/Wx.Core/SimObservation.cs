@@ -36,6 +36,7 @@ public sealed record AloftLayer(double TopAltitudeM, double TemperatureK, WindVe
 
 public sealed record VisibilityLayer(double VisibilityM, double? BaseM = null, double? DepthM = null);
 
+/// <param name="TopM">Counted like the base. The weather string has no place for it. Null leaves it to P3D.</param>
 public sealed record CloudLayer(
     CloudType Type,
     int Oktas,
@@ -45,7 +46,8 @@ public sealed record CloudLayer(
     PrecipitationRate PrecipitationRate = PrecipitationRate.VeryLight,
     PrecipitationType PrecipitationType = PrecipitationType.None,
     double PrecipitationBaseM = 0,
-    Icing Icing = Icing.None);
+    Icing Icing = Icing.None,
+    double? TopM = null);
 
 /// <param name="AltitudeM">Above the station's elevation, not sea level.</param>
 public sealed record TemperatureLayer(double TemperatureK, double DewPointK, double? AltitudeM = null);

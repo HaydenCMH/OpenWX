@@ -91,6 +91,34 @@ public class EngineTests
         }
     }
 
+    /// <summary>GLOB has no layer at the ground. At KRND, 232 m up, P3D showed 7.5 C for a reported 9.3.</summary>
+    [Theory]
+    [InlineData(2)]
+    [InlineData(232)]
+    [InlineData(420)]
+    [InlineData(599)]
+    [InlineData(1050)]
+    [InlineData(1750)]
+    [InlineData(2560)]
+    public void TheGroundHasTheReportedTemperatureInGlobalMode(double elevationM)
+    {
+        var field = Field(Report("KAAA", Home, 9040) with { ElevationM = elevationM });
+        var column = field.ColumnAt(Home, elevationM, 0);
+        Assert.Equal(293.15, column.At(elevationM).TemperatureK, 0.02); // 20 C and a dew point of 10 C.
+        Assert.Equal(283.15, column.At(elevationM).DewPointK, 0.02);
+
+        // Read by the stand-in, whole degrees and all.
+        var airspace = new SimAirspace([new StationSite("GLOB", Home, 0)]);
+        airspace.Set(ObservationDecoder.Decode(new ObservationEncoder().Encode(column.ToObservation("GLOB"))).Observation);
+        Assert.Equal(293.15, airspace.Fill(Aircraft(Home, elevationM)).AmbientTemperatureK, 0.51);
+
+        // Higher up nothing changes, and no layer moves far.
+        var plain = field.ColumnAt(Home, elevationM, elevationM);
+        Assert.Equal(plain.At(elevationM + 2000).TemperatureK, column.At(elevationM + 2000).TemperatureK, 0.01);
+        Assert.All(column.Levels.Zip(plain.Levels), p => Assert.InRange(Math.Abs(p.First.TemperatureK - p.Second.TemperatureK), 0, 3));
+        Assert.All(column.Levels, l => Assert.True(l.DewPointK <= l.TemperatureK));
+    }
+
     [Fact]
     public void AMetarRulesAtItsAirportAndTheModelFarAway()
     {
@@ -140,31 +168,42 @@ public class EngineTests
         engine.Update([Report("KAAA", Home, 9040)], Model);
         var first = engine.Step(Noon.AddSeconds(1), Aircraft(Home, 200));
         Assert.Equal(depiction == Depiction.SingleField ? new SimCommand.SetModeGlobal() : new SimCommand.SetModeCustom(), first[0]);
-        Assert.InRange(first.Count, 3, 10);
+        if (depiction == Depiction.SingleField)
+        {
+            // Our add-on inside the sim could overtake the change of mode, so the weather comes a step later.
+            Assert.Equal(2, first.Count);
+            Assert.IsType<SimCommand.SetObservation>(Assert.Single(engine.Step(Noon.AddSeconds(2), Aircraft(Home, 200))));
+        }
+        else
+        {
+            Assert.InRange(first.Count, 3, 10);
+        }
+
 
         engine.Handle(new WeatherModeChanged(WeatherMode.Theme));
         Assert.Equal(WeatherMode.Theme, engine.TakenOverBy);
-        Assert.Empty(engine.Step(Noon.AddSeconds(2), Aircraft(Home, 200)));
+        Assert.Empty(engine.Step(Noon.AddSeconds(3), Aircraft(Home, 200)));
     }
 
     [Fact]
-    public void VolumetricCloudsAreSentTwiceAndSeldom()
+    public void VolumetricCloudsAreSentTwiceAndChangeBitByBit()
     {
         var engine = Engine(Depiction.SingleField);
         engine.Update([Report("KAAA", Home, 9040)], Model);
         string[] sent = [.. Run(engine, 0, 5)];
 
-        // BKN014 above an airport at 656 ft is 2,056 ft. The near-copy goes first, 100 ft higher.
-        Assert.Contains("6ST022", sent[0], StringComparison.Ordinal);
-        Assert.Contains("6ST021", sent[1], StringComparison.Ordinal);
+        // BKN014 above an airport at 656 ft is 2,056 ft, sent as heaps. The near-copy goes first, 100 ft higher.
+        Assert.Contains("5CU022", sent[0], StringComparison.Ordinal);
+        Assert.Contains("5CU021", sent[1], StringComparison.Ordinal);
         Assert.Equal(2, sent.Select(Cloud).Distinct().Count());
 
-        // A new sky two minutes later waits its turn.
+        // A new sky comes in steps of an eighth, at least half a minute apart.
         engine.Update([Report("KAAA", Home, 9040, "OVC090")], Model);
-        Assert.DoesNotContain(Run(engine, 120, 400), t => t.Contains("8ST0", StringComparison.Ordinal));
-        Assert.Contains(Run(engine, 520, 100), t => t.Contains("8ST0", StringComparison.Ordinal));
+        Assert.DoesNotContain(Run(engine, 120, 60), t => t.Contains("8ST0", StringComparison.Ordinal));
+        Assert.Contains(Run(engine, 180, 200), t => t.Contains("8ST0", StringComparison.Ordinal));
+        Assert.Empty(Run(engine, 520, 300)); // And then it rests.
 
-        static string Cloud(string text) => text.Split(' ').First(w => w.Contains("ST0", StringComparison.Ordinal));
+        static string Cloud(string text) => text.Split(' ').First(w => w.Contains("CU0", StringComparison.Ordinal) || w.Contains("ST0", StringComparison.Ordinal));
     }
 
     [Fact]

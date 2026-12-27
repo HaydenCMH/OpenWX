@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using Wx.App;
 using Wx.Cli;
 using Wx.Core;
 using Wx.Sim;
@@ -12,7 +13,7 @@ const string Usage = """
 
     wxctl plan --lat N --lon N [--alt FEET] [--ground FEET] [--depiction NAME] [--cache DIR]
                                                     Print the strings that would be sent for a flight starting here
-    wxctl run [--minutes N] [--depiction NAME] [--cache DIR]
+    wxctl run [--minutes N] [--depiction NAME] [--sync-time true|false] [--cache DIR]
                                                     Keep the sim's weather live until Ctrl+C. Needs Prepar3D running with a flight loaded
 
     wxctl replay [PATH...]                          Fly recorded weather through a stand-in for the sim, in both cloud modes, and fail
@@ -22,6 +23,8 @@ const string Usage = """
 
     wxctl probe strings [--out DIR]                 Inject test strings, read them back, show the differences (about 2 minutes)
     wxctl probe clouds --label NAME [--out DIR]     Change clouds step by step and measure stutter (about 75 seconds)
+    wxctl probe tops [--out DIR]                    Set clouds with tops through our add-on in P3D, and check that they arrive and stay
+                                                    (about 45 seconds)
     wxctl probe airports [ID...] [--out DIR] [--cache DIR]
                                                     Set real METARs at the given airports, or the 5 nearest, and compare (about 15 seconds)
     wxctl probe aloft [ID...] [--lift] [--out DIR] [--cache DIR]
@@ -46,7 +49,7 @@ for (var i = 0; i < args.Length; i++)
     {
         options[args[i]] = "";
     }
-    else if (args[i] is "--label" or "--out" or "--cache" or "--lat" or "--lon" or "--alt" or "--ground" or "--minutes" or "--depiction" or "--seed" && i + 1 < args.Length)
+    else if (args[i] is "--label" or "--out" or "--cache" or "--lat" or "--lon" or "--alt" or "--ground" or "--minutes" or "--depiction" or "--sync-time" or "--seed" && i + 1 < args.Length)
     {
         options[args[i]] = args[++i];
     }
@@ -121,6 +124,11 @@ if (words is ["plan"] or ["run"])
             engineOptions = engineOptions with { Depiction = Enum.Parse<Depiction>(depiction, ignoreCase: true) };
         }
 
+        if (options.TryGetValue("--sync-time", out var syncTime))
+        {
+            engineOptions = engineOptions with { SyncTime = bool.Parse(syncTime) };
+        }
+
         using var live = new LiveCommands(chosenSources, engineOptions, Console.Out);
         if (words is ["plan"])
         {
@@ -131,6 +139,12 @@ if (words is ["plan"] or ["run"])
 
             await live.PlanAsync(latitudeDeg, longitudeDeg, (Option("--alt") ?? 0) * Units.MetresPerFoot, (Option("--ground") ?? 0) * Units.MetresPerFoot);
             return 0;
+        }
+
+        using var only = OnlyOne.TryTake(LiveWeather.LockName);
+        if (only is null)
+        {
+            return Fail("Live weather is already on, in the tray app or another wxctl. Stop that first.", 1);
         }
 
         using var stop = Option("--minutes") is { } minutes ? new CancellationTokenSource(TimeSpan.FromMinutes(minutes)) : new CancellationTokenSource();
@@ -163,7 +177,7 @@ if (words is ["plan"] or ["run"])
     double? Option(string key) => options.TryGetValue(key, out var text) ? double.Parse(text, CultureInfo.InvariantCulture) : null;
 }
 
-if (words is not (["fetch", ..] or ["probe", "strings" or "clouds"] or ["probe", "airports" or "aloft", ..]))
+if (words is not (["fetch", ..] or ["probe", "strings" or "clouds" or "tops"] or ["probe", "airports" or "aloft", ..]))
 {
     return Fail(Usage, 2);
 }
@@ -239,6 +253,9 @@ await using (link)
         {
             case "clouds":
                 await new CloudProbe(session, report, second).RunAsync();
+                break;
+            case "tops":
+                exitCode = await new TopsProbe(session, report, second).RunAsync() ? 0 : 1;
                 break;
             case "strings":
                 await new StringProbe(session, report, second).RunAsync();

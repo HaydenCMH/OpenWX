@@ -3,7 +3,8 @@ namespace Wx.Core;
 /// <summary>The air at one height, from the weather model.</summary>
 /// <param name="AltitudeM">Above sea level.</param>
 /// <param name="CloudCover">Share of the sky covered at this height, from 0 to 1.</param>
-public sealed record AirLevel(double AltitudeM, WindVector Wind, double TemperatureK, double DewPointK, double CloudCover = 0);
+/// <param name="Turbulence">Ours, not the model's. See <see cref="Hazards"/> for the scale.</param>
+public sealed record AirLevel(double AltitudeM, WindVector Wind, double TemperatureK, double DewPointK, double CloudCover = 0, double Turbulence = 0);
 
 /// <param name="Levels">From the lowest up.</param>
 /// <param name="SurfaceWind">10 m above ground.</param>
@@ -152,5 +153,21 @@ public static class Humidity
         var celsius = temperatureK - Units.ZeroCelsiusK;
         var gamma = Math.Log(Math.Clamp(relativeHumidity, 0.01, 1)) + (17.62 * celsius / (243.12 + celsius));
         return (243.12 * gamma / (17.62 - gamma)) + Units.ZeroCelsiusK;
+    }
+
+    /// <summary>From 0 to 1, over water: the inverse of <see cref="DewPointK"/>.</summary>
+    public static double Relative(double temperatureK, double dewPointK) => VapourPressurePa(dewPointK) / VapourPressurePa(temperatureK);
+
+    /// <summary>Kilograms of water vapour per kilogram of dry air, when saturated at this temperature.</summary>
+    public static double MixingRatio(double dewPointK, double pressurePa)
+    {
+        var vapourPa = VapourPressurePa(dewPointK);
+        return 0.622 * vapourPa / Math.Max(pressurePa - vapourPa, 1);
+    }
+
+    private static double VapourPressurePa(double dewPointK)
+    {
+        var celsius = dewPointK - Units.ZeroCelsiusK;
+        return 611.2 * Math.Exp(17.62 * celsius / (243.12 + celsius));
     }
 }

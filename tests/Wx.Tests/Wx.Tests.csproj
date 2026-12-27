@@ -1,9 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsPackable>false</IsPackable>
+    <!-- For the tray app's window. -->
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <GenerateSupportedOSPlatformAttribute>false</GenerateSupportedOSPlatformAttribute>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Wx.Cli\Wx.Cli.csproj" />
+    <ProjectReference Include="..\..\src\Wx.Tray\Wx.Tray.csproj" />
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />

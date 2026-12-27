@@ -19,6 +19,7 @@ public sealed record PlanRequest(
     WeatherField Field,
     GeoPoint Position,
     double GroundAltitudeM,
+    double AltitudeM,
     double HeadingTrueRad,
     DateTimeOffset Time,
     bool Starting,
@@ -34,8 +35,14 @@ public interface IDepictionStrategy
     /// <summary>In custom mode a merge of zero freezes the sim for half a second.</summary>
     uint CloudMergeSeconds { get; }
 
-    /// <summary>Volumetric clouds are drawn one change behind, so each new sky needs a near-copy sent before it.</summary>
-    bool CloudsNeedNearCopy { get; }
+    /// <summary>
+    /// Volumetric clouds. They are drawn one change behind, so each new sky needs a near-copy sent before it, and our
+    /// add-on can set all their layers. <see cref="VolumetricLayers"/> has the rules.
+    /// </summary>
+    bool AreVolumetric { get; }
+
+    /// <summary>The clouds to put in the weather string, which is all P3D gets without our add-on.</summary>
+    IReadOnlyList<CloudLayer> ForText(IReadOnlyList<CloudLayer> clouds);
 
     StationPlan Plan(PlanRequest request);
 }
@@ -44,6 +51,7 @@ public static class CloudChange
 {
     private const double SmallBaseChangeM = 300;
     private const double SmallBaseChangeShare = 0.25;
+    private const double SmallTopChangeM = 1000;
 
     /// <summary>Whether a pilot would notice the difference.</summary>
     public static bool IsNoticeable(IReadOnlyList<CloudLayer> from, IReadOnlyList<CloudLayer> to) =>
@@ -54,11 +62,15 @@ public static class CloudChange
                 || a.PrecipitationType != b.PrecipitationType
                 || (a.PrecipitationType != PrecipitationType.None && a.PrecipitationRate != b.PrecipitationRate)
                 || Math.Abs(a.Oktas - b.Oktas) >= 2
-                || Math.Abs(a.BaseM - b.BaseM) > Math.Max(SmallBaseChangeM, SmallBaseChangeShare * a.BaseM);
+                || Math.Abs(a.BaseM - b.BaseM) > Math.Max(SmallBaseChangeM, SmallBaseChangeShare * a.BaseM)
+                || Math.Abs((a.TopM - b.TopM) ?? 0) > SmallTopChangeM;
         });
 }
 
-/// <summary>One weather state that follows the aircraft. For volumetric clouds, which show one sky everywhere.</summary>
+/// <summary>
+/// One weather state that follows the aircraft. For volumetric clouds, which show one sky everywhere. So the sky is a
+/// blend of those reported around, and changes in small steps: any change is seen from horizon to horizon.
+/// </summary>
 public sealed class SingleField(EngineOptions options) : IDepictionStrategy
 {
     public const string StationId = "GLOB";
@@ -68,31 +80,57 @@ public sealed class SingleField(EngineOptions options) : IDepictionStrategy
     private const int CeilingOktas = 5;
     private const double StormAboveM = 200;
 
+    // Haze seldom reaches higher than the air that the ground stirs. In steps, as the ground below changes all the time.
+    private const double HazeAboveGroundM = 3000;
+    private const double HazeStepM = 500;
+
+    private readonly SteadyHazards hazards = new(options.PlanInterval);
     private IReadOnlyList<CloudLayer>? shown;
     private DateTimeOffset changedUtc;
+    private bool changing;
 
     public bool GlobalMode => true;
 
     public uint CloudMergeSeconds => 0;
 
-    public bool CloudsNeedNearCopy => true;
+    public bool AreVolumetric => true;
+
+    public IReadOnlyList<CloudLayer> ForText(IReadOnlyList<CloudLayer> clouds) => MainLayerLowest(clouds);
 
     public StationPlan Plan(PlanRequest request)
     {
         var target = request.Field.ColumnAt(request.Position, request.GroundAltitudeM, 0);
-        target = target with { Clouds = MainLayerLowest(target.Clouds) };
-        if (shown is null || request.Starting || (request.Time - changedUtc >= options.CloudInterval && CloudChange.IsNoticeable(shown, target.Clouds)))
+        target = target with
         {
-            shown = target.Clouds;
-            changedUtc = request.Time;
+            Clouds = VolumetricLayers.WithLight(request.Field.WithTops(
+                request.Position,
+                request.GroundAltitudeM,
+                VolumetricLayers.WithGaps(request.Field.SkyFor(request.Position, request.GroundAltitudeM, request.AltitudeM - request.GroundAltitudeM)))),
+            HazeTopM = Math.Ceiling((request.GroundAltitudeM + HazeAboveGroundM) / HazeStepM) * HazeStepM,
+        };
+        if (shown is null || request.Starting)
+        {
+            (shown, changedUtc, changing) = (target.Clouds, request.Time, false);
+        }
+        else if ((request.Time - changedUtc).Duration() >= options.CloudInterval && (changing || SkySteps.IsNoticeable(shown, target.Clouds)))
+        {
+            // Once begun it goes on to the end, or the sky would stay just short of what is reported.
+            var next = SkySteps.Next(shown, target.Clouds);
+            changing = !next.SequenceEqual(shown);
+            if (changing)
+            {
+                (shown, changedUtc) = (next, request.Time);
+            }
         }
 
-        return new StationPlan(target, [new PlannedStation(Everywhere, target with { Clouds = shown }, Follows: true)]);
+        target = target with { Levels = Hazards.WithClouds(target.Levels, shown) };
+        var full = hazards.Of(StationId, shown, request.Time, c => [.. request.Field.WithHazards(request.Position, request.GroundAltitudeM, 0, c).Select(l => l with { Turbulence = Turbulence.None })]);
+        return new StationPlan(target, [new PlannedStation(Everywhere, target with { Clouds = full }, Follows: true)]);
     }
 
     /// <summary>
-    /// Volumetric clouds are drawn for the lowest layer only, so make that the one that matters: the ceiling, as thick
-    /// as anything above it, or the thickest layer if there is no ceiling. Thinner layers below it are left out.
+    /// Without our add-on we have only seen the lowest layer drawn, so make that the one that matters: the ceiling, as
+    /// thick as anything above it, or the thickest layer if there is no ceiling. Thinner layers below it are left out.
     /// </summary>
     public static IReadOnlyList<CloudLayer> MainLayerLowest(IReadOnlyList<CloudLayer> clouds)
     {
@@ -135,6 +173,7 @@ public sealed class StationGrid(EngineOptions options, IReadOnlyList<StationSite
 
     private readonly Dictionary<string, StationSite> synthetic = [];
     private readonly Dictionary<string, IReadOnlyList<CloudLayer>> skies = [];
+    private readonly SteadyHazards hazards = new(options.PlanInterval);
     private readonly ILookup<MapTile, StationSite> sitesByTile = sites.ToLookup(s => MapTile.Of(s.Position));
     private IReadOnlyList<PlannedStation> others = [];
     private DateTimeOffset chosenUtc;
@@ -144,7 +183,9 @@ public sealed class StationGrid(EngineOptions options, IReadOnlyList<StationSite
 
     public uint CloudMergeSeconds => 15;
 
-    public bool CloudsNeedNearCopy => false;
+    public bool AreVolumetric => false;
+
+    public IReadOnlyList<CloudLayer> ForText(IReadOnlyList<CloudLayer> clouds) => clouds;
 
     public StationPlan Plan(PlanRequest request)
     {
@@ -160,7 +201,7 @@ public sealed class StationGrid(EngineOptions options, IReadOnlyList<StationSite
                     .Where(s => s.DistanceM < options.StationRadiusM)
                     .OrderBy(s => s.DistanceM)
                     .Take(options.MaxStations)
-                    .Select(s => new PlannedStation(s.Site, Weather(s.Site, request.Field), Follows: false)),
+                    .Select(s => new PlannedStation(s.Site, Weather(s.Site, request), Follows: false)),
             ];
         }
 
@@ -181,23 +222,24 @@ public sealed class StationGrid(EngineOptions options, IReadOnlyList<StationSite
         {
             var tile = MapTile.Of(point);
             var near = sitesByTile[tile].Where(s => !request.IsMissing(s.Id)).OrderBy(s => s.Position.DistanceM(point)).Take(FollowersPerTile).ToArray();
-            followers.AddRange(near.Select(s => new PlannedStation(s, Weather(s, request.Field), Follows: true)));
+            followers.AddRange(near.Select(s => new PlannedStation(s, Weather(s, request), Follows: true)));
             if (near.Length == 0)
             {
                 // One station is the whole tile's weather, so it shows the sky above the aircraft.
                 var site = synthetic.GetValueOrDefault(tile.SyntheticId) ?? new StationSite(tile.SyntheticId, tile.Centre, 0);
                 synthetic[site.Id] = site;
-                followers.Add(new PlannedStation(site, air with { Clouds = Settle(site.Id, air.Clouds) }, Follows: true, Synthetic: true));
+                var sky = hazards.Of(site.Id, Settle(site.Id, air.Clouds), request.Time, c => request.Field.WithHazards(request.Position, request.GroundAltitudeM, 0, c));
+                followers.Add(new PlannedStation(site, air with { Clouds = sky }, Follows: true, Synthetic: true));
             }
         }
 
         return followers;
     }
 
-    private WeatherColumn Weather(StationSite site, WeatherField field)
+    private WeatherColumn Weather(StationSite site, PlanRequest request)
     {
-        var weather = field.ColumnAt(site.Position, site.ElevationM, site.ElevationM);
-        return weather with { Clouds = Settle(site.Id, weather.Clouds) };
+        var weather = request.Field.ColumnAt(site.Position, site.ElevationM, site.ElevationM);
+        return weather with { Clouds = hazards.Of(site.Id, Settle(site.Id, weather.Clouds), request.Time, c => request.Field.WithHazards(site.Position, site.ElevationM, site.ElevationM, c)) };
     }
 
     /// <summary>Keeps a station's sky until the new one is noticeably different.</summary>

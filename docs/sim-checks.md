@@ -25,12 +25,12 @@ Claude can capture the sim window, so this check needs the user only to switch t
 - **Look for:**
   1. Does the sim ever stutter, apart from a moment at the start?
   2. Do wind or airspeed ever jump? The line printed each minute compares the wind felt with the wind sent.
-  3. When the sky changes, at most every 10 minutes, how does it look? Does an odd sky flash up for about a second?
+  3. When the sky changes, in small steps at least 30 s apart, how does it look? Does an odd sky flash up for about a second?
   4. Do cloud base and cover match the METAR of the airport below?
 
-## M3-2: live weather with legacy clouds — waiting for the user
+## M3-2: live weather with legacy clouds — ground done, waiting for the user in flight
 
-Nothing in `StationGrid` has been seen with legacy clouds, and the cost of creating a station was only measured with volumetric ones.
+On the ground at KPDC it matched the reports on 2026-12-24, and airports around had their own weather. The cost of creating a station was only measured with volumetric ones.
 
 - **Location:** first near several airports, then over an ocean at least 500 NM from land.
 - **Settings:** volumetric clouds off.
@@ -57,4 +57,56 @@ With volumetric clouds this is done: rain and snow were seen to fall on the grou
 
 - **Location:** an airport reporting rain under two or more cloud layers.
 - **Command:** `wxctl run --depiction StationGrid`, with volumetric clouds off in P3D's graphics settings.
+- **Done:** snow falls on the ground at KPDC under three layers, 2026-12-24.
 - **Look for:** rain on the ground and while climbing between the layers, and none above the thickest one. Does a sky reported as overcast hide the sun?
+
+## M5-1: a long flight with all cloud layers — waiting for the user
+
+The rest was seen on 2026-12-24 at KMIE, with the aircraft held still: tops and all layers are drawn, no flicker, no stutter. See `docs/sim-findings.md`.
+
+- **Settings:** volumetric clouds on, Enhanced Atmospherics as usual.
+- **Command:** `wxctl run`, for a flight of an hour or more through changing weather, in some of it above FL200.
+- **Look for:** no crash, and no message that the cloud add-on does not answer. Can you see the sky change, which it now does in small steps at least 30 s apart? Does it do so too often? Do old clouds stay where the weather reports none? Is there a visible edge at about 10,000 ft above the ground under high cloud, where the haze ends? Is the sky ever grey?
+
+## M5-2: tray app and installer — partly done, waiting on the user
+
+**Seen on 2026-12-24 with 0.5.0:** it installs, starts, waits for P3D and connects by itself. The window, the Start menu entry and the installed apps entry are right, and the add-on file was replaced. At KRND under a clear sky, wind, pressure and visibility matched the METAR. With 0.5.1 at KPDC, clouds and snow arrived and there was no false alarm. Not yet tried: uninstalling, and the "Then" list below.
+
+- **Before:** no `wxctl run`, P3D closed. Open `out/installer/P3DLiveWeatherSetup.exe` from File Explorer and choose Install. Not from a Claude session: Windows would then keep the files and the apps entry private to Claude.
+- **Look for:** the app starts, and is in the Start menu and in the list of installed apps with its icon. The window has a dark title bar, buttons light up in orange, and the icon's menu is dark. Its window says it waits for Prepar3D. With P3D and a flight loaded it turns green, shows the nearest report and says the cloud add-on works.
+- **Then:** stop and start the weather, switch the cloud setting and back, close the window and open it from the icon, start the app twice, close P3D and start it again, exit.
+- **Setup again:** with P3D running, "Update or repair" with the same version works. Uninstall with P3D open says to close it. Uninstall once from setup and once from Windows' list of installed apps. Afterwards the shortcut, the entry, the app and the add-on folder are gone, and settings are still there.
+
+## M5-7: the sim's clock on real time — works parked, waiting on the user in flight
+
+- **Done:** measured parked at KRND on 2026-12-24 with `wxctl run --sync-time true` (see "Date and time" in sim-findings.md). Large and small corrections, date, local time and daylight saving are right.
+- **Flown:** PHNL to PHLI on 2026-12-27, 00:21Z to 01:20Z, app 0.6.0. By the log it took 5 h off the clock at the start, corrected 40 s a minute later, and needed nothing more. One time zone only.
+- **Before:** live weather on, "Keep P3D on the real time" ticked in the app. Best ticked at the gate, as a large jump stops P3D for up to 15 s.
+- **Look for:** does a long flight across time zones stay on the right local time, without a stop? Are light and season right?
+- **Then:** pause for two minutes and go on: it catches up. Fly at 4x: it stays out of the way until back at 1x. Untick it and set another time: it stays.
+
+## M5-6: turbulence — measured in flight, waiting on the user
+
+- **Done:** Claude flew a light aircraft and the F-35 through every level, and with the real program (see "Turbulence and icing" in sim-findings.md). Levels are now sent one higher than their names, as P3D's are weak.
+- **Flown:** PHNL to PHLI on 2026-12-27, no errors in the log and no crash. The weather then called for light turbulence at most, around the clouds below 7,000 ft, so stronger levels are still untried by the user.
+- **Where:** app 0.6.0 or later. `wxctl plan --lat .. --lon .. --alt ..` names any SIGMET there. The letter after each height in the string is its turbulence. Cruise through an `H`, climb through heaped cloud, and land in 25 kt of wind or more.
+- **Look for:** is it bearable for minutes, with the autopilot on, and does the autopilot hold? Too weak or too strong? Does it come and go gradually?
+- **Icing:** P3D stores it, but no ice formed in any of our tests. If ice ever builds up in cold cloud, on any aircraft, note which one.
+
+## M5-5: grey overcast — stills done, waiting on the user in flight
+
+- **Done:** measured at KPDC on 2026-12-24 (see "Thin flat cloud above a deck" in sim-findings.md), and climbed through with app 0.5.2 live, in steps: grey, cloud most of the way, clear above from 20,000 ft.
+- **Where:** a climb through a thick overcast, best with rain or snow, volumetric clouds, daylight. App 0.5.2 or later.
+- **Look for:** is the overcast grey from the ground? Is it cloud nearly all the way up, with some slots of sky? Does it end near the top that `wxctl plan` gives? Does anything flicker or jump on the way, which stills cannot show? Is the sky still right near sunset, and at night?
+
+## M5-4: lower tops for heaped cloud — stills done, waiting on the user in flight
+
+- **Done:** measured on 2026-12-24 (see "height steps" in sim-findings.md). The lowest base in a step takes up to 2,000 ft off the tops.
+- **Where:** a normal flight through few, scattered or broken cloud, volumetric clouds, daylight.
+- **Look for:** does the cloud start within about 1,000 ft of the reported base? Does P3D's own ATIS still give the reported base? Any fog or icing below the cloud?
+
+## M5-3: small changes of the sky in flight — stills done, waiting on the user in flight
+
+- **Done:** stills at PHLI on 2026-12-24. Heaps shrink in place (see sim-findings.md). `ST` looks solid at any cover.
+- **Where:** a normal flight past airports with different skies. Volumetric clouds, daylight.
+- **Look for:** can you see the steps, at least 30 s apart, or a flicker at each? Does the sky open or close all at once when it passes from broken to scattered?

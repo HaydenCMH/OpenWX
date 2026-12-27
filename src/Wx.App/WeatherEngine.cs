@@ -34,6 +34,7 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
     private readonly HashSet<string> missing = [];
     private IReadOnlyList<SurfaceReport>? reports;
     private ModelAtmosphere? model;
+    private IReadOnlyList<Sigmet> sigmets = [];
     private StationPlan? plan;
     private WeatherColumn? air;
     private bool newData;
@@ -41,6 +42,9 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
     private bool paused;
     private bool inMenu;
     private bool settling;
+    private bool topsAreOurs;
+    private bool redrawClouds;
+    private int places = VolumetricLayers.FewestPlaces;
     private DateTimeOffset? settledUtc;
     private DateTimeOffset steppedUtc;
     private DateTimeOffset plannedUtc;
@@ -58,7 +62,8 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
     private WeatherMode OurMode => strategy.GlobalMode ? WeatherMode.Global : WeatherMode.Custom;
 
     /// <summary>Gives it new weather data. Nothing is sent before the first call.</summary>
-    public void Update(IReadOnlyList<SurfaceReport> newReports, ModelAtmosphere newModel) => (reports, model, newData) = (newReports, newModel, true);
+    public void Update(IReadOnlyList<SurfaceReport> newReports, ModelAtmosphere newModel, IReadOnlyList<Sigmet>? newSigmets = null) =>
+        (reports, model, sigmets, newData) = (newReports, newModel, newSigmets ?? [], true);
 
     /// <summary>Forgets what was sent, because the sim has: it was restarted or loaded a flight. Keeps the data.</summary>
     public void Restart()
@@ -81,6 +86,17 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
             // Our own change is reported too, so only another mode means someone else did it.
             case WeatherModeChanged changed when started && changed.Mode != OurMode:
                 TakenOverBy = changed.Mode;
+                break;
+
+            // The add-on starts anew with the sim, and says so when it does.
+            case SimOpened:
+                topsAreOurs = false;
+                break;
+
+            // Until now the sky was drawn with other tops, and P3D redraws it only when told twice.
+            case CloudTopsChanged change:
+                redrawClouds |= change.AreOurs != topsAreOurs && strategy.GlobalMode;
+                topsAreOurs = change.AreOurs;
                 break;
 
             case PauseChanged change:
@@ -133,8 +149,8 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
         steppedUtc = now;
         if (starting || newData || now < plannedUtc || now - plannedUtc >= options.PositionCheck)
         {
-            var field = new WeatherField(reports, model, now);
-            plan = strategy.Plan(new PlanRequest(field, position, aircraft.GroundAltitudeM, aircraft.HeadingTrueRad, now, starting, newData, missing.Contains));
+            var field = new WeatherField(reports, model, now, sigmets);
+            plan = strategy.Plan(new PlanRequest(field, position, aircraft.GroundAltitudeM, aircraft.AltitudeM, aircraft.HeadingTrueRad, now, starting, newData, missing.Contains));
             (plannedUtc, newData) = (now, false);
         }
 
@@ -146,6 +162,11 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
             started = true;
             commands.Add(strategy.GlobalMode ? new SimCommand.SetModeGlobal() : new SimCommand.SetModeCustom());
             commands.Add(new SimCommand.SetDynamicUpdateRate(0));
+            if (strategy.GlobalMode)
+            {
+                // The add-on that sets cloud tops could overtake the change of mode, so the weather waits a step.
+                return commands;
+            }
         }
 
         if (starting && !strategy.GlobalMode)
@@ -173,9 +194,9 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
         }
 
         var column = station.Follows ? air!.Rebase(station.Site.ElevationM) : station.Weather;
-        var newClouds = old is null || !old.Column.Clouds.SequenceEqual(station.Weather.Clouds);
-        var nearCopy = newClouds && strategy.CloudsNeedNearCopy && old?.IsNearCopy != true;
-        column = column with { Clouds = nearCopy ? NearCopy(station.Weather.Clouds) : station.Weather.Clouds };
+        var newClouds = old is null || (redrawClouds && station.Weather.Clouds.Count > 0) || !old.Column.Clouds.SequenceEqual(station.Weather.Clouds);
+        var nearCopy = newClouds && strategy.AreVolumetric && old?.IsNearCopy != true;
+        column = column with { Clouds = nearCopy ? VolumetricLayers.NearCopy(station.Weather.Clouds) : station.Weather.Clouds, HazeTopM = station.Weather.HazeTopM };
         if (!newClouds)
         {
             var apart = ColumnSmoother.SecondsApart(old!.Column, column, options.Limits);
@@ -185,8 +206,8 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
             }
         }
 
-        var text = encoder.Encode(column.ToObservation(id));
-        if (text == old?.Text)
+        var text = encoder.Encode((column with { Clouds = strategy.ForText(column.Clouds) }).ToObservation(id));
+        if (text == old?.Text && !newClouds)
         {
             return;
         }
@@ -197,14 +218,23 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
             commands.Add(new SimCommand.CreateStation(id, "P3D Live Weather", latitudeDeg, longitudeDeg, station.Site.ElevationM));
         }
 
-        commands.Add(new SimCommand.SetObservation(strategy.CloudMergeSeconds, text));
+        redrawClouds = false;
+        commands.Add(new SimCommand.SetObservation(strategy.CloudMergeSeconds, text, ForAddOn(station.Weather.Clouds, nearCopy)));
         sent[id] = new Sent(column, text, now, nearCopy);
     }
 
-    /// <summary>A sky that differs from the real one just enough for P3D to notice.</summary>
-    private static CloudLayer[] NearCopy(IReadOnlyList<CloudLayer> clouds) => clouds.Count == 0
-        ? [new CloudLayer(CloudType.CI, 1, 39_000 * Units.MetresPerFoot)]
-        : [clouds[0] with { BaseM = clouds[0].BaseM + (100 * Units.MetresPerFoot) }, .. clouds.Skip(1)];
+    /// <summary>All layers with their tops, or none if this is not for our add-on. A clear sky needs no add-on.</summary>
+    private IReadOnlyList<CloudLayer> ForAddOn(IReadOnlyList<CloudLayer> clouds, bool nearCopy)
+    {
+        if (!strategy.AreVolumetric || clouds.Count == 0)
+        {
+            return [];
+        }
+
+        places = Math.Max(places, clouds.Count);
+        var layers = VolumetricLayers.WithLowTops(clouds);
+        return VolumetricLayers.Fill(nearCopy ? VolumetricLayers.NearCopy(layers) : layers, places, nearCopy);
+    }
 
     private sealed record Sent(WeatherColumn Column, string Text, DateTimeOffset TimeUtc, bool IsNearCopy);
 }

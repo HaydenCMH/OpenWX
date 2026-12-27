@@ -33,6 +33,7 @@ internal sealed class ReplayCommand(string prefix, IReadOnlyList<int> levelsHpa)
         var latest = new Dictionary<string, SurfaceReport>();
         var (row, next, busiest, created, clouds, sky) = (0, 0, 0, 0, 0, "");
         ModelAtmosphere? model = null;
+        var sigmets = SigmetReader.Read(recording.SigmetFile);
 
         for (var now = start; now <= end; now += TimeSpan.FromSeconds(1))
         {
@@ -60,7 +61,7 @@ internal sealed class ReplayCommand(string prefix, IReadOnlyList<int> levelsHpa)
                 }
 
                 model = newest;
-                engine.Update([.. latest.Values], model);
+                engine.Update([.. latest.Values], model, sigmets);
             }
 
             while (link.Messages.TryRead(out var message))

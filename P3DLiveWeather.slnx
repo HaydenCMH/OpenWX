@@ -5,6 +5,7 @@
     <Project Path="src/Wx.Sources/Wx.Sources.csproj" />
     <Project Path="src/Wx.App/Wx.App.csproj" />
     <Project Path="src/Wx.Cli/Wx.Cli.csproj" />
+    <Project Path="src/Wx.Tray/Wx.Tray.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Wx.Tests/Wx.Tests.csproj" />

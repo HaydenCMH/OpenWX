@@ -88,6 +88,11 @@ internal sealed partial class RecordedServer(Recording recording, TimeProvider c
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(MetarFile()) { Headers = { LastModified = clock.GetUtcNow() } } };
         }
 
+        if (path.EndsWith("sigmets.cache.json.gz", StringComparison.Ordinal))
+        {
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Compress(recording.SigmetFile)) { Headers = { LastModified = clock.GetUtcNow() } } };
+        }
+
         if (ModelPath().Match(path) is not { Success: true } match)
         {
             return new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("not found") };
@@ -106,6 +111,17 @@ internal sealed partial class RecordedServer(Recording recording, TimeProvider c
 
         var range = request.Headers.Range!.Ranges.Single();
         return new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = new ByteArrayContent(file.Bytes[(int)range.From!.Value..((int)range.To!.Value + 1)]) };
+    }
+
+    private static byte[] Compress(byte[] bytes)
+    {
+        using var output = new MemoryStream();
+        using (var gzip = new GZipStream(output, CompressionLevel.Fastest))
+        {
+            gzip.Write(bytes);
+        }
+
+        return output.ToArray();
     }
 
     /// <summary>The latest report of each station, as the real file has.</summary>

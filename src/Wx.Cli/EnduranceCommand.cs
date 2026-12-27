@@ -16,6 +16,7 @@ internal sealed class EnduranceCommand(string prefix, SourceOptions sources, int
     private static readonly TimeSpan LongestFirstDownload = TimeSpan.FromMinutes(6);
     private static readonly TimeSpan LongestGoodbye = TimeSpan.FromSeconds(10);
     private const double LargestGrowthMB = 5;
+    private const double LeastShareWithTops = 0.7; // Clear skies need none, and the add-on is silent for a while.
     private const double Hour = 3600;
 
     private readonly Recording recording = new(prefix, sources.GfsLevelsHpa);
@@ -66,9 +67,12 @@ internal sealed class EnduranceCommand(string prefix, SourceOptions sources, int
         using var http = new HttpClient(server);
         var retrying = new RetryingHttp(http, clock, new Random(seed + 1));
         var chosen = sources with { CacheDirectory = folder, MinimumMetarCount = 50 };
-        var loader = new WeatherLoader(new MetarSource(new CachedDownloader(retrying, folder, clock), chosen), new GfsSource(retrying, chosen, clock));
+        var downloader = new CachedDownloader(retrying, folder, clock);
+        var loader = new WeatherLoader(new MetarSource(downloader, chosen), new GfsSource(retrying, chosen, clock), new SigmetSource(downloader, chosen));
         var engine = new WeatherEngine(options, options.Depiction == Depiction.SingleField ? new SingleField(options) : new StationGrid(options, recording.Sites));
         FakeSimLink? sim = null;
+        FakeCloudAddOn? addOn = null;
+        var (skies, skiesWithTops) = (0, 0);
         var (flownS, row, connections, second) = (0.0, 0, 0, 0);
         var simUp = true;
         var state = recording.StateAt(start, 0);
@@ -91,7 +95,8 @@ internal sealed class EnduranceCommand(string prefix, SourceOptions sources, int
 
             connections++;
             sim = NewSim(state);
-            return Task.FromResult<ISimLink>(new WatchedLink(sim, Watch));
+            addOn = new FakeCloudAddOn(sim);
+            return Task.FromResult<ISimLink>(new WatchedLink(options.Depiction == Depiction.SingleField ? new CloudTopLink(sim, addOn, clock) : sim, Watch));
         }
 
         var check = new SmoothnessCheck(options.Limits);
@@ -127,6 +132,11 @@ internal sealed class EnduranceCommand(string prefix, SourceOptions sources, int
             else if ((happening & (Trouble.SimClosed | Trouble.SimCrashed)) == 0)
             {
                 simUp = true;
+            }
+
+            if (addOn is not null)
+            {
+                addOn.Silent = happening.HasFlag(Trouble.AddOnSilent);
             }
 
             var paused = happening.HasFlag(Trouble.Paused);
@@ -172,10 +182,17 @@ internal sealed class EnduranceCommand(string prefix, SourceOptions sources, int
             }
 
             // Ours.
+            var setBefore = (addOn, addOn?.Count ?? 0);
             (calls, mustBeSilent) = (0, paused || menu || slewing || happening.HasFlag(Trouble.TakenOver));
             clock.Advance(TimeSpan.FromSeconds(1));
             await host.TickAsync(CancellationToken.None);
             busiest = Math.Max(busiest, calls);
+            if (options.Depiction == Depiction.SingleField && calls > 0 && second - lastTroubleS > RecoveryTime.TotalSeconds)
+            {
+                skies++;
+                skiesWithTops += addOn == setBefore.addOn && addOn!.Count > setBefore.Item2 ? 1 : 0;
+            }
+
             while (host.IsLoading && !clock.HasTimers)
             {
                 // Let a download get as far as it can before time moves on.
@@ -196,7 +213,7 @@ internal sealed class EnduranceCommand(string prefix, SourceOptions sources, int
             }
 
             hadData = true;
-            if ((happening & ~(Trouble.NetworkDown | Trouble.NetworkBroken | Trouble.DiskLocked | Trouble.Rate2 | Trouble.Rate4 | Trouble.Rate16 | Trouble.Paused)) != 0)
+            if ((happening & ~(Trouble.NetworkDown | Trouble.NetworkBroken | Trouble.DiskLocked | Trouble.AddOnSilent | Trouble.Rate2 | Trouble.Rate4 | Trouble.Rate16 | Trouble.Paused)) != 0)
             {
                 lastTroubleS = second;
                 check.Restart();
@@ -251,6 +268,15 @@ internal sealed class EnduranceCommand(string prefix, SourceOptions sources, int
             output.WriteLine($"  fastest {name}: {worst.Change:F2} in {worst.Seconds} s at {worst.Time:HH:mm:ss}Z, {worst.Share:P0} of what is allowed");
         }
 
+        if (options.Depiction == Depiction.SingleField)
+        {
+            output.WriteLine($"  cloud tops set in {skiesWithTops} of {skies} seconds with a change of weather");
+            if (skiesWithTops < skies * LeastShareWithTops)
+            {
+                problems.Add("cloud tops were left to the sim too often");
+            }
+        }
+
         if (checkMemory)
         {
             // The first hour fills the caches.
@@ -301,6 +327,7 @@ internal sealed class EnduranceCommand(string prefix, SourceOptions sources, int
         Rate2 = 4096,
         Rate4 = 8192,
         Rate16 = 16384,
+        AddOnSilent = 32768,
     }
 
     /// <summary>What goes wrong when, in minutes. Every kind happens at least once, some of them together.</summary>
@@ -310,6 +337,7 @@ internal sealed class EnduranceCommand(string prefix, SourceOptions sources, int
         (0, 3, Trouble.NetworkDown), // And without a network.
         (10, 13, Trouble.Paused),
         (18, 23, Trouble.Rate2),
+        (25, 28, Trouble.AddOnSilent),
         (30, 33, Trouble.SimClosed),
         (40, 42, Trouble.Slewing), // Some 240 NM.
         (50, 100, Trouble.NetworkDown),
