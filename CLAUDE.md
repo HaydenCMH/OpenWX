@@ -171,7 +171,7 @@ Report results at the level you actually reached:
 1. Unit tests, including round-trips and fixtures from real data.
 2. `wxctl replay` flies a recorded track through `FakeSimLink` and fails on any breach of the rate limits above. Run it after any change to fusion, smoothing or scheduling.
 3. `wxctl probe` compares injected and read-back strings, plus `AMBIENT WIND VELOCITY`, `AMBIENT WIND DIRECTION`, `AMBIENT TEMPERATURE` and `SEA LEVEL PRESSURE` at the aircraft.
-4. Pictures. You can photograph the P3D window and hold the aircraft at any height with the user's harness (path in `CLAUDE.local.md`). Read its `README.md` first and follow it: the user starts P3D and says when it is ready, and nothing in that repo changes without asking. Keep scripts and pictures in `out/`, check that `wxctl run` is stopped if the test sends its own weather, and park the aircraft again afterwards.
+4. Pictures. You can photograph the P3D window and hold the aircraft at any height with the user's own harness, a separate private project. Its path is in `CLAUDE.local.md`, which stays out of git. Read its `README.md` first and follow it: the user starts P3D and says when it is ready, and nothing in that repo changes without asking. Keep scripts and pictures in `out/`, check that `wxctl run` is stopped if the test sends its own weather, and park the aircraft again afterwards.
 5. The user in flight. Flicker, smoothness, long flights and anything stills cannot show. Add a check to `docs/sim-checks.md` with location, time, settings and what to look for, and say it is waiting on them.
 
 Never describe sim behaviour as working from levels 1 or 2 alone. When a sim test says something is impossible, look for what the test itself left out: every layer was drawn all along, but our test moved only one. Fixtures are captured from real responses, not invented. For every unit conversion or packed-field calculation, write a test with an independently sourced expected value.
@@ -191,7 +191,7 @@ Finish one before starting the next. Each ends with its exit check passing, a me
 ## Git (local only)
 
 - History lives in a local repo. Never add a remote, push, or create a hosted repo unless the user asks.
-- Ignore `bin/`, `obj/`, `out/`, `.vs/`, logs, the download cache, local config, and any SDK file (`SimConnect*.h`, `SimConnect*.lib`, `LockheedMartin.*.dll`). In `.gitattributes`, use `* text=auto` and mark `tests/fixtures/**` as `-text`, so line-ending changes cannot corrupt captured data.
+- Ignore `bin/`, `obj/`, `out/`, `.vs/`, logs, the download cache, local config, `CLAUDE.local.md`, compiled files, P3D's `VolumetricClouds.cfg`, and any SDK file (`SimConnect*.h`, `SimConnect*.lib`, `LockheedMartin.*.dll`, PDK headers). The repo is meant for GitHub, so keep personal data and paths of private projects out of files and commit messages. In `.gitattributes`, use `* text=auto` and mark `tests/fixtures/**` as `-text`, so line-ending changes cannot corrupt captured data.
 - `main` always builds and passes the default tests. Do each milestone on a branch such as `m1-surface`. When its exit check passes, merge with `--no-ff` and add an annotated tag such as `m1`.
 - Commit without asking, once per working change, with code, tests and doc updates together. Run the default tests first. Stage files by name and check `git status`, so stray files stay out.
 - Message: an imperative subject under 72 characters with an area prefix (`encoder: use minus sign for negative temperatures`), then a body saying why. For sim behaviour, give the verification level reached.

@@ -11,8 +11,29 @@ TestResults/
 logs/
 cache/
 *.local.json
+config.json
+*.dmp
+*.tmp
+
+# Private to one PC
+.claude/
+CLAUDE.local.md
+.env
+.env.*
+*.pfx
+*.snk
 
 # Lockheed Martin SDK files must never be committed
 SimConnect*.h
 SimConnect*.lib
 LockheedMartin.*.dll
+IWeatherSystem.h
+WeatherSystemTypes.h
+Pdk*.h
+
+# P3D's own settings, and anything compiled
+VolumetricClouds*.cfg
+*.dll
+*.exe
+*.lib
+*.pdb
