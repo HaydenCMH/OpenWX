@@ -42,6 +42,7 @@ public static class VolumetricLayers
     private const double ThinAskedM = 7000 * Units.MetresPerFoot;
     private const double DeepAskedM = 12_000 * Units.MetresPerFoot;
     private const double FilledAtSteps = 0.06;
+    private const double UpperDeckRiseM = 200 * Units.MetresPerFoot;
     private const double SolidPart = 0.18;
 
     // Layers may not overlap.
@@ -100,13 +101,15 @@ public static class VolumetricLayers
     /// goes up to just below the first step that is filled anyway. If a layer above is in the way, more depth does it too,
     /// but puts lumps on top. See "Where the base is in its step" in docs/sim-findings.md. What is asked for may reach into
     /// the layer above, which P3D takes.
+    /// Flat cloud above other flat cloud goes a little higher than the step. It is still closed there, but lets much more
+    /// light through. Exactly on the step, two decks or more turn the sky below them blue.
     /// </summary>
     public static IReadOnlyList<CloudLayer> ForCut(IReadOnlyList<CloudLayer> clouds) =>
-        [.. clouds.Select((c, i) => c is { Type: CloudType.ST, TopM: { } topM } ? ForCut(c, topM, i + 1 < clouds.Count ? clouds[i + 1].BaseM : double.MaxValue) : c)];
+        [.. clouds.Select((c, i) => c is { Type: CloudType.ST, TopM: { } topM } ? ForCut(c, topM, clouds.Take(i).Any(l => l.Type == CloudType.ST) ? UpperDeckRiseM : 0, i + 1 < clouds.Count ? clouds[i + 1].BaseM : double.MaxValue) : c)];
 
-    private static CloudLayer ForCut(CloudLayer cloud, double topM, double aboveM)
+    private static CloudLayer ForCut(CloudLayer cloud, double topM, double riseM, double aboveM)
     {
-        var baseM = Math.Ceiling((cloud.BaseM / HeightStepM) - FilledAtSteps) * HeightStepM;
+        var baseM = (Math.Ceiling((cloud.BaseM / HeightStepM) - FilledAtSteps) * HeightStepM) + riseM;
         baseM = Math.Max(baseM, cloud.BaseM);
         if (baseM + RoomM < aboveM)
         {

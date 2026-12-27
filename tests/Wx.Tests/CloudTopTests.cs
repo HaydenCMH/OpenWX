@@ -213,6 +213,14 @@ public class CloudTopTests
         Assert.Equal(real[1], sent[1]);
     }
 
+    /// <summary>Pictures at Knoxville: decks exactly on their steps gave a blue sky below, and 200 ft higher a grey one.</summary>
+    [Fact]
+    public void CutDecksAboveTheFirstGoALittleHigher()
+    {
+        CloudLayer[] decks = [new(CloudType.CU, 4, 100, TopM: 900), new(CloudType.ST, 8, 1250, TopM: 2700), new(CloudType.ST, 5, 3750, TopM: 4500), new(CloudType.ST, 8, 5625, TopM: 6400)];
+        Assert.Equal([100, 1250, 3811, 5686], VolumetricLayers.ForCut(decks).Select(l => Math.Round(l.BaseM)));
+    }
+
     /// <summary>In feet above the base. Every deck above the first is on a height step, 2,051 ft each.</summary>
     [Theory]
     [InlineData(5000, "8:0-5000")]

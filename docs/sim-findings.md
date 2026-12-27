@@ -333,6 +333,19 @@ The app now uses this, see `CloudCut` and `VolumetricLayers.ForCut`.
   - More depth closes the holes too (`8ST` 0.2 above a step, asked for 10,700 ft), but leaves tall lumps on top.
   - The move does not change where the cloud begins. For a base of 600 ft, sent as 600 and as 2,051 ft, the aircraft was below the cloud at 1,100 ft and in it at 1,700 ft both times. A base of 110 ft put it in dark cloud at 1,100 ft.
 - **Deep overcast as cut decks:** `8ST`, one or two of `5ST` drawn 2,500 ft deep, and `8ST` on top, all on steps. 9,000 and 18,000 ft were grey from below, closed between the decks and flat on top. Middle decks of 2 oktas showed blue sky, and ones drawn 5,000 ft deep, or all of 8 oktas, turned bluish. 7,000 ft as two `8ST` was solid as well.
+- **Several cut decks exactly on their steps turn the sky below them blue.** KTYS, 2026-12-27, 17:07-17:40Z, low winter sun, light rain, aircraft held at 4,800 ft below a deck based at 6,152 ft. Mean red, green, blue overhead:
+
+  | Decks above the heaps | Colour |
+  |---|---|
+  | one `8ST` | 150,169,190 |
+  | with a second at 24,606 ft, of 8 or 5 oktas | 94,122,160 |
+  | with two of `5ST` between them as well (what the app sent) | 68,102,149 |
+  | the same, all decks but the lowest 200 ft higher | 140,161,184 |
+
+  - The heaps below made no difference (74,107,152 without them), and a thinner lowest deck hardly any.
+  - 200 ft above the step the upper decks are still there: closed between 6,500 and 24,000 ft but for thin slots at the horizon, and a flat solid top from 30,000 ft. So `VolumetricLayers.ForCut` sends them so. Through `wxctl run`: 145,166,187 from 1,600 to 6,500 ft.
+  - Colours settle within 2 s of a change. When comparing, use the same offsets for both skies: the near copy, 100 ft higher, can have another colour than the real one.
+  - After each move of the aircraft P3D's loading box covers the window for about 3 s, and pictures fail.
 - **The milder cut under `CU`:** `5CU` had real gaps, with main tops about 5,000-5,500 ft above the base. `4CU` of 12,000 ft stayed tall. `2CU` and `4CU` 2,500 ft apart stayed separate.
 - **A test must set global mode itself.** After a restart P3D was in weather mode 0. Then the add-on's layers show, but the text does nothing: no rain, haze or temperature, and no error. Some of the cloud pictures here were taken that way. The main ones were repeated in global mode and looked the same, apart from the haze.
 - Not measured: other light.

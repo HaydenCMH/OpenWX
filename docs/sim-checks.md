@@ -81,8 +81,9 @@ The rest was seen on 2026-12-24 at KMIE, with the aircraft held still: tops and 
 
 - **Done:** photographed at PHLI on 2026-12-27 with the app's cut and the layers its code makes (see "Thin layers" in sim-findings.md): thin and deep overcast, FEW, SCT and BKN, close layers, a tower, and rain. These were test skies.
 - **App 0.7.0 with the cut**, parked at KTYS on 2026-12-27, 17:04Z: it changed the file before P3D started and kept the right backup. Wind, temperature, visibility and rain matched the METAR (`04005KT 9SM -RA SCT008 BKN033 OVC042 03/02`), under dark broken-looking cloud.
-- **Held climb through that live sky**, 12 heights from 2,500 to 30,000 ft above sea level: heaps beside the aircraft at 2,500 to 4,800, in cloud from 6,500 to 26,000 with no wide gaps, clear at 28,000 and 30,000 over a flat white deck with one lump on it. The plan's top was about 27,000. **Not good yet:** from 3,500 to 6,500 ft the deep overcast looked clearly blue, where the same decks were grey at PHLI. Low winter sun, heaps below and 18,000 ft of decks over 6,000 ft are possible causes; none was tested.
-- **Before:** app 0.7.0 or later, "Thinner clouds" ticked, P3D closed and started again until the line below the box says it is set.
+- **Held climb through that live sky**, 12 heights from 2,500 to 30,000 ft above sea level: heaps beside the aircraft at 2,500 to 4,800, in cloud from 6,500 to 26,000 with no wide gaps, clear at 28,000 and 30,000 over a flat white deck with one lump on it. The plan's top was about 27,000. From 3,500 to 6,500 ft the deep overcast looked clearly blue.
+- **Fixed in 0.7.1:** the upper decks go 200 ft higher. The same climb with `wxctl run` was grey from below, closed inside and flat on top. The tray app itself has not run with it yet.
+- **Before:** app 0.7.1 or later, "Thinner clouds" ticked, P3D closed and started again until the line below the box says it is set.
 - **Look for:** does a thin overcast end where the app says? Do FEW, SCT and BKN look natural, and do close layers stay apart? Is deep overcast grey, without wide clear gaps between its decks? Does rain still fall?
 - **Then:** untick it, restart P3D: the clouds are as before. Uninstall: `VolumetricClouds.cfg` is as it was.
 
