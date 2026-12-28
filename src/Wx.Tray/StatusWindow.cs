@@ -1,3 +1,4 @@
+using System.Reflection;
 using Wx.App;
 using Wx.Core;
 
@@ -25,14 +26,14 @@ internal sealed class StatusWindow : Form
     };
 
     private readonly TableLayoutPanel sections = new() { Dock = DockStyle.Fill, Padding = new Padding(12, 12, 12, 0), RowCount = 5, ColumnCount = 1 };
-    private readonly FlowLayoutPanel buttons = new() { FlowDirection = FlowDirection.RightToLeft, AutoSize = true, Dock = DockStyle.Bottom, Padding = new Padding(12, 0, 12, 12) };
+    private readonly TableLayoutPanel bottom = new() { ColumnCount = 2, RowCount = 1, AutoSize = true, Dock = DockStyle.Bottom, Padding = new Padding(12, 0, 12, 12) };
     private readonly Queue<string> lines = [];
     private bool showing;
 
     public StatusWindow(Depiction depiction, bool syncTime, bool thinClouds)
     {
         Theme.Apply(this);
-        Text = "OpenWX";
+        Text = "OpenWX for P3D";
         ClientSize = new Size(600, 780);
         MinimumSize = new Size(LeastWidth, 0);
         StartPosition = FormStartPosition.CenterScreen;
@@ -75,7 +76,10 @@ internal sealed class StatusWindow : Form
         var time = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false };
         time.Controls.AddRange([realTime, new Label { Text = "Works while live weather is on. Turn it off to fly at another time.", AutoSize = true, ForeColor = Theme.Muted, Margin = new Padding(3, 4, 3, 0) }]);
 
-        buttons.Controls.Add(toggle);
+        bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        bottom.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        bottom.Controls.Add(new Label { Text = $"Version {Version}", AutoSize = true, ForeColor = Theme.Muted, Anchor = AnchorStyles.Left });
+        bottom.Controls.Add(toggle);
         sections.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         foreach (var size in new[] { SizeType.AutoSize, SizeType.AutoSize, SizeType.AutoSize, SizeType.AutoSize, SizeType.Percent })
         {
@@ -90,10 +94,13 @@ internal sealed class StatusWindow : Form
 
         // The button has its own place at the bottom, so that nothing can cover it. What is added first gets what is left.
         Controls.Add(sections);
-        Controls.Add(buttons);
+        Controls.Add(bottom);
         ShowStatus(new WeatherStatus(WeatherState.Stopped), isOn: false, DateTimeOffset.UnixEpoch);
         ActiveControl = toggle;
     }
+
+    /// <summary>The app's version, without the commit it was built from.</summary>
+    public static string Version { get; } = typeof(StatusWindow).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
 
     public event Action? ToggleAsked;
 
@@ -196,7 +203,7 @@ internal sealed class StatusWindow : Form
             return;
         }
 
-        var needed = sections.Padding.Vertical + rowHeights[..^1].Sum() + LogicalToDeviceUnits(LeastLogHeight) + buttons.Height;
+        var needed = sections.Padding.Vertical + rowHeights[..^1].Sum() + LogicalToDeviceUnits(LeastLogHeight) + bottom.Height;
         var least = new Size(LogicalToDeviceUnits(LeastWidth), Math.Min(needed + Height - ClientSize.Height, Screen.FromControl(this).WorkingArea.Height));
         if (MinimumSize != least)
         {

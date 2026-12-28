@@ -364,6 +364,10 @@ public sealed class TrayTests : IDisposable
                 var log = window.RectangleToClient(ScreenBox(All(window).OfType<System.Windows.Forms.TextBox>().Single()));
                 Assert.True(window.ClientRectangle.Contains(button), $"{button} in {window.ClientRectangle}");
                 Assert.True(log.Height > 40 && log.Bottom <= button.Top, $"{log} above {button}");
+                var version = window.RectangleToClient(ScreenBox(All(window).OfType<System.Windows.Forms.Label>().Single(l => l.Text == $"Version {StatusWindow.Version}")));
+                Assert.True(window.ClientRectangle.Contains(version) && version.Right <= button.Left && version.Top >= log.Bottom, $"{version} left of {button}");
+                Assert.Matches(@"^\d+\.\d+\.\d+$", StatusWindow.Version);
+                Assert.Equal("OpenWX for P3D", window.Text);
                 window.ShowStatus(new WeatherStatus(WeatherState.Live) { ModelCycleUtc = Now.AddHours(-9.5) }, isOn: true, Now);
                 using var question = new QuestionWindow("Uninstall OpenWX?", "This removes the app and its add-on for Prepar3D.", "Also remove settings, the log and downloaded weather", "Uninstall", "Cancel") { TopLevel = false };
                 question.Visible = true;

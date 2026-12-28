@@ -79,7 +79,7 @@ The rest was seen on 2026-12-24 at KMIE, with the aircraft held still: tops and 
 
 ## M5-9: from P3D Live Weather to OpenWX — waiting on the user
 
-Version 0.8.0 has a new name, folders, add-on folder and shared memory name. Moving over from 0.7.1 is tested only with stand-in files.
+Version 0.8.0 has a new name, folders, add-on folder and shared memory name. Moving over from 0.7.1 is tested only with stand-in files: on 2026-12-28 the user installed 0.8.0 with the old app already gone, settings included. It started, was in the Start menu and the installed apps, and kept a right copy of P3D's own cloud settings.
 
 - **Before:** 0.7.1 installed, its app exited, P3D closed. Open `out/installer/OpenWXSetup.exe` from File Explorer. It should say that it replaces P3D Live Weather. Choose Install.
 - **Look for:** OpenWX starts with your settings as they were. P3D Live Weather is gone from the Start menu, the installed apps and `Documents\Prepar3D v5 Add-ons`. `VolumetricClouds.original.cfg` is now in `%LOCALAPPDATA%\OpenWX`.
