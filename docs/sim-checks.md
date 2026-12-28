@@ -72,10 +72,20 @@ The rest was seen on 2026-12-24 at KMIE, with the aircraft held still: tops and 
 
 **Seen on 2026-12-24 with 0.5.0:** it installs, starts, waits for P3D and connects by itself. The window, the Start menu entry and the installed apps entry are right, and the add-on file was replaced. At KRND under a clear sky, wind, pressure and visibility matched the METAR. With 0.5.1 at KPDC, clouds and snow arrived and there was no false alarm. Not yet tried: uninstalling, and the "Then" list below.
 
-- **Before:** no `wxctl run`, P3D closed. Open `out/installer/P3DLiveWeatherSetup.exe` from File Explorer and choose Install. Not from a Claude session: Windows would then keep the files and the apps entry private to Claude.
+- **Before:** no `wxctl run`, P3D closed. Open `out/installer/OpenWXSetup.exe` from File Explorer and choose Install. Not from a Claude session: Windows would then keep the files and the apps entry private to Claude.
 - **Look for:** the app starts, and is in the Start menu and in the list of installed apps with its icon. The window has a dark title bar, buttons light up in orange, and the icon's menu is dark. Its window says it waits for Prepar3D. With P3D and a flight loaded it turns green, shows the nearest report and says the cloud add-on works.
 - **Then:** stop and start the weather, switch the cloud setting and back, close the window and open it from the icon, start the app twice, close P3D and start it again, exit.
 - **Setup again:** with P3D running, "Update or repair" with the same version works. Uninstall with P3D open says to close it. Uninstall once from setup and once from Windows' list of installed apps. Afterwards the shortcut, the entry, the app and the add-on folder are gone, and settings are still there.
+
+## M5-9: from P3D Live Weather to OpenWX — works in P3D, moving over not tried
+
+Version 0.8.0 has a new name, folders, add-on folder and shared memory name. Moving over from 0.7.1 is tested only with stand-in files: on 2026-12-28 the user installed 0.8.0 with the old app already gone, settings included. It started, was in the Start menu and the installed apps, and kept a right copy of P3D's own cloud settings.
+
+**Seen on 2026-12-28 with 0.8.1**, parked at PHNL, 20:24Z, `05013G20KT 10SM FEW027 SCT045 26/15 A3026`: the rebuilt add-on answered, the clock was set, and wind (050 at 13 kt), temperature (25.9 C) and no rain matched the report. No picture of the clouds, as the window was covered.
+
+- **Before:** 0.7.1 installed, its app exited, P3D closed. Open `out/installer/OpenWXSetup.exe` from File Explorer. It should say that it replaces P3D Live Weather. Choose Install.
+- **Look for:** OpenWX starts with your settings as they were. P3D Live Weather is gone from the Start menu, the installed apps and `Documents\Prepar3D v5 Add-ons`. `VolumetricClouds.original.cfg` is now in `%LOCALAPPDATA%\OpenWX`.
+- **Then:** start P3D, allow the add-on if asked, and check that the window says the cloud add-on works and that clouds look as before.
 
 ## M5-8: thinner clouds — stills done, waiting on the user in flight
 

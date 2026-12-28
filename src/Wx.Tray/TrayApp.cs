@@ -105,14 +105,14 @@ internal sealed class TrayApp : ApplicationContext
         }
 
         icon.Icon = image;
-        icon.Text = $"P3D Live Weather\n{status.Headline}"; // Up to 127 characters.
+        icon.Text = $"OpenWX\n{status.Headline}"; // Up to 127 characters.
 
         FollowCut();
 
         // Said once, as the window is usually hidden in flight.
         if (status.State == WeatherState.LeftAlone && !told)
         {
-            icon.ShowBalloonTip(10_000, "P3D Live Weather", status.Headline, ToolTipIcon.Warning);
+            icon.ShowBalloonTip(10_000, "OpenWX", status.Headline, ToolTipIcon.Warning);
         }
 
         told = status.State == WeatherState.LeftAlone;

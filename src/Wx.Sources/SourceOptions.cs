@@ -7,7 +7,7 @@ public sealed record SourceOptions
 {
     /// <summary>Our folder for settings and cached data.</summary>
     public static string DefaultDirectory { get; } =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "P3DLiveWeather");
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenWX");
 
     public Uri MetarUrl { get; init; } = new("https://aviationweather.gov/data/cache/metars.cache.csv.gz");
 

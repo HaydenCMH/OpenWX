@@ -162,7 +162,7 @@ if (words is ["plan"] or ["run"])
         // Closing the window or signing out: stop properly, for which Windows allows a few seconds.
         using var hangUp = PosixSignalRegistration.Create(PosixSignal.SIGHUP, c => c.Cancel = Stop());
         using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, c => c.Cancel = Stop());
-        await live.RunAsync(async () => await SimConnectLink.ConnectAsync("P3D Live Weather"), stop.Token);
+        await live.RunAsync(async () => await SimConnectLink.ConnectAsync("OpenWX"), stop.Token);
         return 0;
     }
     catch (Exception exception) when (exception is SimDisconnectedException or SourceUnavailableException or JsonException or ArgumentException or FormatException)
@@ -224,7 +224,7 @@ if (probe is "" or "airports" or "aloft")
 SimConnectLink link;
 try
 {
-    link = await SimConnectLink.ConnectAsync("P3D Live Weather probe");
+    link = await SimConnectLink.ConnectAsync("OpenWX probe");
 }
 catch (SimDisconnectedException exception)
 {

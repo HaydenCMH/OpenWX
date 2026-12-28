@@ -6,7 +6,7 @@
 
 namespace wx
 {
-    constexpr wchar_t MappingName[] = L"Local\\P3DLiveWeather.Clouds.2"; // The number goes up when the layout changes.
+    constexpr wchar_t MappingName[] = L"Local\\OpenWX.Clouds.2"; // The number goes up when the layout changes.
     constexpr uint32_t Magic = 0x43585750; // "PWXC"
     constexpr int MaxLayers = 8;
     constexpr int MaxText = 2048;

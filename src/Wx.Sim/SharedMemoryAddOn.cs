@@ -9,7 +9,7 @@ namespace Wx.Sim;
 /// <summary>Talks to WxClouds.dll inside P3D through shared memory. native/WxClouds/CloudLink.h describes the layout.</summary>
 public sealed class SharedMemoryAddOn : ICloudAddOn
 {
-    internal const string DefaultName = @"Local\P3DLiveWeather.Clouds.2";
+    internal const string DefaultName = @"Local\OpenWX.Clouds.2";
     internal const int Size = ReplyAt + 16 + (MaxLayers * LayerSize);
     internal const int StateAt = 4;
     internal const int CommandAt = 8;
