@@ -1,8 +1,14 @@
-# P3D Live Weather
+# OpenWX for Prepar3D v5
 
-Free live weather for Prepar3D v5 on 64-bit Windows. It uses real METARs, NOAA GFS winds aloft and SIGMETs. No account or API key needed.
+OpenWX is a free and open-source live weather engine for P3Dv5. It uses real METARs, NOAA GFS winds aloft and SIGMETs. No accounts or API keys needed.
 
-**Status:** tested on P3D 5.4.9. Still needs more testing in flight, above all with legacy clouds.
+## Features
+
+- 
+
+## Prerequisites 
+
+- P3D 5.4.9
 
 ## Build
 
