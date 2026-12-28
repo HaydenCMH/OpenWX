@@ -32,7 +32,7 @@ internal sealed class StatusWindow : Form
     public StatusWindow(Depiction depiction, bool syncTime, bool thinClouds)
     {
         Theme.Apply(this);
-        Text = "P3D Live Weather";
+        Text = "OpenWX";
         ClientSize = new Size(600, 780);
         MinimumSize = new Size(LeastWidth, 0);
         StartPosition = FormStartPosition.CenterScreen;

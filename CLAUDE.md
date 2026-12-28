@@ -1,4 +1,4 @@
-# P3D Live Weather
+# OpenWX
 
 A live weather engine for Prepar3D v5 (64-bit, Windows). It downloads real observations and model data, builds a consistent 3D weather picture around the aircraft, and injects it through SimConnect.
 
@@ -9,7 +9,7 @@ A live weather engine for Prepar3D v5 (64-bit, Windows). It downloads real obser
 - No paid API, API key, account or trial, for users or developers. If a source starts requiring one, drop it.
 - Target P3D v5 only. The MSFS SimConnect docs and samples do not apply: MSFS dropped the weather-injection calls. The installed SDK headers are the authority on signatures. The SDK ships no docs on the weather string, so use the rules below.
 - Never commit or redistribute Lockheed Martin SDK files. The SDK is installed at `D:\P3D\P3D-SDK`. The build reads `P3D_SDK` and falls back to that path; nothing else hard-codes it. Treat that folder as read-only.
-- Never modify P3D's own install files. Our footprint is our folder, `%LOCALAPPDATA%\P3DLiveWeather`, one `add-on.xml` package, and, as the user approved, a Start menu shortcut, an entry in Windows' list of installed apps, and six values in `%APPDATA%\Lockheed Martin\Prepar3D v5\VolumetricClouds.cfg` (`CloudCut`, with a backup). Uninstalling removes or puts back all of it.
+- Never modify P3D's own install files. Our footprint is our folder, `%LOCALAPPDATA%\OpenWX`, one `add-on.xml` package, and, as the user approved, a Start menu shortcut, an entry in Windows' list of installed apps, and six values in `%APPDATA%\Lockheed Martin\Prepar3D v5\VolumetricClouds.cfg` (`CloudCut`, with a backup). Uninstalling removes or puts back all of it. Up to 0.7.1 the app was called P3D Live Weather, and setup moves its data over (`EarlierInstallation`).
 - Do not decompile or copy from Active Sky, REX, FSUIPC or other weather engines. Public docs and observed behaviour are fine.
 
 ## Stack (decided)
@@ -40,7 +40,7 @@ Data flow: sources -> `WeatherData` -> `WeatherField` (fusion) -> `IDepictionStr
 
 ## Commands
 
-- `./build.ps1` builds everything. If it cannot find the SDK it skips the C++ parts and says so. `-Installer` also makes `out/installer/P3DLiveWeatherSetup.exe`, which carries .NET, the app and the add-on.
+- `./build.ps1` builds everything. If it cannot find the SDK it skips the C++ parts and says so. `-Installer` also makes `out/installer/OpenWXSetup.exe`, which carries .NET, the app and the add-on.
 - `dotnet test --filter Category!=Live` is the default check: offline, under 60 seconds.
 - `dotnet test --filter Category=Live` hits real servers. Run it only after changing `Wx.Sources`.
 - `wxctl fetch KSEA EGLL` gets the world's METARs, prints the parse rate and shows the P3D strings for those airports, with GFS winds above them. No sim needed.
@@ -111,7 +111,7 @@ This is a summary for P3D 5.4.9. `docs/sim-findings.md` holds the evidence and w
 - It runs inside P3D, so a fault of ours can crash the sim. Keep it small: check every value, decide nothing, and stop for good after a fault.
 - It takes a string and the cloud layers through shared memory and applies both in one frame. `CloudLink.h` and `SharedMemoryAddOn.cs` must agree. When the layout changes, raise the number in the shared memory's name in both.
 - The user approved it for cloud layers and tops. Ask before using the PDK for anything else.
-- P3D locks the DLL while it runs. To update it, ask the user to close P3D, then copy `WxClouds.dll` and `add-on.xml` to `Documents\Prepar3D v5 Add-ons\P3D Live Weather`.
+- P3D locks the DLL while it runs. To update it, ask the user to close P3D, then copy `WxClouds.dll` and `add-on.xml` to `Documents\Prepar3D v5 Add-ons\OpenWX`.
 - P3D drops the turbulence, icing and top shape of clouds set this way. So clouds' turbulence goes into the wind layers instead (`Hazards.WithClouds`).
 - Turbulence levels are much weaker than their names, so `Hazards.ToTurbulence` sends one higher. A layer reaches halfway to its neighbours.
 - `CloudTopLink` sends plain strings through SimConnect while the add-on is missing, silent or refuses. The string carries only the ceiling, as the lowest layer.

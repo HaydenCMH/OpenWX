@@ -18,7 +18,7 @@ You need the .NET 10 SDK, the Visual Studio C++ tools with ATL, and the Prepar3D
 ./build.ps1 -Installer
 ```
 
-Close P3D, run `out/installer/P3DLiveWeatherSetup.exe`, then start P3D.
+Close P3D, run `out/installer/OpenWXSetup.exe`, then start P3D.
 
 ## Good to know
 

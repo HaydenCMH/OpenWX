@@ -10,7 +10,7 @@ internal sealed class QuestionWindow : Form
     public QuestionWindow(string heading, string text, string? optionText, params string[] buttons)
     {
         Theme.Apply(this);
-        Text = "P3D Live Weather setup";
+        Text = "OpenWX setup";
         FormBorderStyle = FormBorderStyle.FixedDialog;
         (MaximizeBox, MinimizeBox) = (false, false);
         StartPosition = FormStartPosition.CenterScreen;

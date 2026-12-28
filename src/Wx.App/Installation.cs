@@ -9,21 +9,26 @@ public sealed class SetupException(string message, Exception? inner = null) : Ex
 /// <param name="dataFolder">Holds settings, log and downloads. The app is in a folder of its own inside it.</param>
 /// <param name="addOnFolder">P3D finds the add-on here by itself.</param>
 /// <param name="cloudCut">The app applies it when it runs. Here it is only taken back.</param>
-public sealed class Installation(string dataFolder, string addOnFolder, WindowsEntries entries, CloudCut cloudCut)
+/// <param name="earlier">What versions under the old name left. Installing replaces it.</param>
+public sealed class Installation(string dataFolder, string addOnFolder, WindowsEntries entries, CloudCut cloudCut, EarlierInstallation? earlier = null)
 {
-    public const string AppName = "P3DLiveWeather.exe";
+    public const string AppName = "OpenWX.exe";
     public const string BridgeName = "WxBridge.dll";
     private static readonly string[] AddOnNames = ["WxClouds.dll", "add-on.xml"];
 
     public static Installation Standard { get; } = new(
         Sources.SourceOptions.DefaultDirectory,
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Prepar3D v5 Add-ons", "P3D Live Weather"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Prepar3D v5 Add-ons", "OpenWX"),
         WindowsEntries.Standard,
-        CloudCut.Standard);
+        CloudCut.Standard,
+        EarlierInstallation.Standard);
 
     public string AppPath => Path.Combine(AppFolder, AppName);
 
     public bool IsInstalled => File.Exists(AppPath);
+
+    /// <summary>Whether installing replaces a version under the old name.</summary>
+    public bool ReplacesEarlier => earlier?.IsThere == true;
 
     private string AppFolder => Path.Combine(dataFolder, "app");
 
@@ -32,7 +37,9 @@ public sealed class Installation(string dataFolder, string addOnFolder, WindowsE
     /// <exception cref="SetupException">A file is in use or cannot be written.</exception>
     public void Install(Func<string, Stream> open, string version)
     {
-        // P3D is the likeliest to be in the way, so its files come first.
+        // P3D is the likeliest to be in the way, so its files come first. The data is moved before the new app can start.
+        earlier?.RemoveAddOn();
+        earlier?.MoveDataTo(dataFolder);
         foreach (var name in AddOnNames)
         {
             Put(Path.Combine(addOnFolder, name), () => open(name), "Close Prepar3D and try again.");
@@ -40,9 +47,10 @@ public sealed class Installation(string dataFolder, string addOnFolder, WindowsE
 
         foreach (var name in new[] { BridgeName, AppName })
         {
-            Put(Path.Combine(AppFolder, name), () => open(name), "Exit P3D Live Weather and try again.");
+            Put(Path.Combine(AppFolder, name), () => open(name), "Exit OpenWX and try again.");
         }
 
+        earlier?.RemoveApp();
         Try(() => entries.Add(AppPath, version), "the Start menu or the list of installed apps", "Try again.");
     }
 
@@ -66,7 +74,7 @@ public sealed class Installation(string dataFolder, string addOnFolder, WindowsE
         RemoveIfEmpty(addOnFolder);
         foreach (var name in isRunning ? [BridgeName] : new[] { BridgeName, AppName })
         {
-            Remove(Path.Combine(AppFolder, name), "Exit P3D Live Weather and try again.");
+            Remove(Path.Combine(AppFolder, name), "Exit OpenWX and try again.");
         }
 
         RemoveIfEmpty(AppFolder);
@@ -96,7 +104,7 @@ public sealed class Installation(string dataFolder, string addOnFolder, WindowsE
     /// </summary>
     public Process? RemoveAppAfterExit() => Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"))
     {
-        Arguments = $"/d /c \"(for /l %i in (1,1,30) do @if exist {AppName} (del {AppName} & if exist {AppName} ping -n 2 127.0.0.1)) & cd .. & rmdir app & cd .. & rmdir P3DLiveWeather\"",
+        Arguments = $"/d /c \"(for /l %i in (1,1,30) do @if exist {AppName} (del {AppName} & if exist {AppName} ping -n 2 127.0.0.1)) & cd .. & rmdir app & cd .. & rmdir OpenWX\"",
         WorkingDirectory = AppFolder,
         UseShellExecute = false,
         CreateNoWindow = true,
@@ -160,7 +168,7 @@ public sealed class Installation(string dataFolder, string addOnFolder, WindowsE
         }
     }
 
-    private static void Remove(string path, string advice)
+    internal static void Remove(string path, string advice)
     {
         if (File.Exists(path))
         {
@@ -168,7 +176,7 @@ public sealed class Installation(string dataFolder, string addOnFolder, WindowsE
         }
     }
 
-    private static void RemoveIfEmpty(string folder)
+    internal static void RemoveIfEmpty(string folder)
     {
         if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any())
         {
@@ -176,7 +184,7 @@ public sealed class Installation(string dataFolder, string addOnFolder, WindowsE
         }
     }
 
-    private static void Try(Action action, string what, string advice)
+    internal static void Try(Action action, string what, string advice)
     {
         try
         {

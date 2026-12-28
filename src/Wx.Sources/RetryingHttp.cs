@@ -15,7 +15,7 @@ public sealed class RetryingHttp(HttpClient http, TimeProvider clock, Random ran
     public static HttpClient CreateClient()
     {
         var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("P3DLiveWeather/0.1 (flight simulator weather client)");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("OpenWX/0.1 (flight simulator weather client)");
         return http;
     }
 

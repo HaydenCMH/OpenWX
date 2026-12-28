@@ -8,8 +8,8 @@ namespace Wx.Tray;
 
 internal static class Program
 {
-    private const string AppLockName = @"Local\P3DLiveWeather.App";
-    private const string ShowName = @"Local\P3DLiveWeather.Show";
+    private const string AppLockName = @"Local\OpenWX.App";
+    private const string ShowName = @"Local\OpenWX.Show";
 
     // Read by the weather's thread every second, so that a change needs no new start.
     private static volatile bool syncTime;
@@ -52,7 +52,7 @@ internal static class Program
         {
             using var sending = OnlyOne.TryTake(LiveWeather.LockName) ?? throw new InvalidOperationException("wxctl is already sending live weather. Stop it, and this app takes over.");
             using var weather = new LiveWeather(SourceOptions.Load(ConfigPath), EngineOptions.Load(ConfigPath));
-            await weather.RunAsync(async () => await SimConnectLink.ConnectAsync("P3D Live Weather"), say, (host, engine) => report(WeatherStatus.Of(host, engine)), stop, () => syncTime);
+            await weather.RunAsync(async () => await SimConnectLink.ConnectAsync("OpenWX"), say, (host, engine) => report(WeatherStatus.Of(host, engine)), stop, () => syncTime);
         }
     }
 
@@ -78,7 +78,8 @@ internal static class Program
     private static bool IsAppRunning()
     {
         using var free = OnlyOne.TryTake(AppLockName);
-        return free is null;
+        using var earlierFree = OnlyOne.TryTake(EarlierInstallation.AppLockName);
+        return free is null || earlierFree is null;
     }
 
     private static void StartApp(string path) => Process.Start(new ProcessStartInfo(path) { UseShellExecute = true })?.Dispose();

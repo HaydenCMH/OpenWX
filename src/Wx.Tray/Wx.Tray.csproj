@@ -4,8 +4,8 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <AssemblyName>P3DLiveWeather</AssemblyName>
-    <Version>0.7.1</Version>
+    <AssemblyName>OpenWX</AssemblyName>
+    <Version>0.8.0</Version>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <!-- The assembly attribute in Directory.Build.props says the same. -->
     <GenerateSupportedOSPlatformAttribute>false</GenerateSupportedOSPlatformAttribute>

@@ -8,7 +8,7 @@ namespace Wx.App;
 public sealed class LiveWeather : IDisposable
 {
     /// <summary>Taken by whoever sends live weather, because two at once would undo each other's.</summary>
-    public const string LockName = @"Local\P3DLiveWeather.Live";
+    public const string LockName = @"Local\OpenWX.Live";
 
     private readonly HttpClient http = RetryingHttp.CreateClient();
     private readonly WeatherLoader loader;

@@ -6,11 +6,12 @@ namespace Wx.App;
 
 /// <summary>The app's place in the Start menu and in Windows' list of installed apps. For this user only.</summary>
 /// <param name="registry">The user's part of the registry.</param>
-public sealed class WindowsEntries(string shortcutPath, RegistryKey registry)
+/// <param name="keyPath">The entry in the list, which had another name in earlier versions.</param>
+public sealed class WindowsEntries(string shortcutPath, RegistryKey registry, string keyPath = WindowsEntries.KeyPath)
 {
     public const string UninstallArgument = "--uninstall";
-    public const string KeyPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\P3DLiveWeather";
-    private const string Name = "P3D Live Weather";
+    public const string KeyPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\OpenWX";
+    private const string Name = "OpenWX";
 
     public static WindowsEntries Standard { get; } =
         new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), $"{Name}.lnk"), Registry.CurrentUser);
@@ -32,7 +33,7 @@ public sealed class WindowsEntries(string shortcutPath, RegistryKey registry)
             Marshal.FinalReleaseComObject(link);
         }
 
-        using var key = registry.CreateSubKey(KeyPath);
+        using var key = registry.CreateSubKey(keyPath);
         key.SetValue("DisplayName", Name);
         key.SetValue("DisplayVersion", version);
         key.SetValue("DisplayIcon", appPath);
@@ -50,7 +51,7 @@ public sealed class WindowsEntries(string shortcutPath, RegistryKey registry)
             File.Delete(shortcutPath);
         }
 
-        registry.DeleteSubKeyTree(KeyPath, throwOnMissingSubKey: false);
+        registry.DeleteSubKeyTree(keyPath, throwOnMissingSubKey: false);
     }
 
     [ComImport]

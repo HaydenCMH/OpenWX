@@ -218,7 +218,7 @@ public sealed class WeatherEngine(EngineOptions options, IDepictionStrategy stra
         if (create)
         {
             var (latitudeDeg, longitudeDeg) = (station.Site.Position.LatitudeDeg, station.Site.Position.LongitudeDeg);
-            commands.Add(new SimCommand.CreateStation(id, "P3D Live Weather", latitudeDeg, longitudeDeg, station.Site.ElevationM));
+            commands.Add(new SimCommand.CreateStation(id, "OpenWX", latitudeDeg, longitudeDeg, station.Site.ElevationM));
         }
 
         redrawClouds = false;
